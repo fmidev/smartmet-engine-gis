@@ -1,0 +1,78 @@
+{
+  "schema": "smartmet-config-schema/1",
+  "module": "engines.gis",
+  "package": "smartmet-engine-gis",
+  "format": "libconfig",
+  "doc": "GIS engine: PostGIS connections, coordinate reference systems, table extents and GDAL options.",
+  "defs": {
+    "postgisConnection": {
+      "type": "group",
+      "doc": "A named PostGIS connection, chosen with pgname.",
+      "settings": {
+        "host": { "type": "string" },
+        "port": { "type": "int", "min": 1, "max": 65535 },
+        "database": { "type": "string" },
+        "username": { "type": "string", "secret": true },
+        "password": { "type": "string", "secret": true },
+        "encoding": { "type": "string" }
+      }
+    },
+    "tableInfo": {
+      "type": "group",
+      "doc": "Fixed information of one table.",
+      "settings": {
+        "bbox": {
+          "type": "array",
+          "items": { "type": "float" },
+          "minItems": 4,
+          "maxItems": 4,
+          "doc": "Fixed extent [west, east, south, north], so that it is not computed from the data."
+        },
+        "timestep": { "type": "string", "doc": "ISO 8601 time step of the data, e.g. PT5M." }
+      }
+    }
+  },
+  "root": {
+    "type": "group",
+    "settings": {
+      "quiet": { "type": "bool", "default": true },
+      "crsDefinitionDir": {
+        "type": "string",
+        "default": "",
+        "format": "path",
+        "pathBase": "file-dir",
+        "doc": "Directory of the CRS definition files (*.conf) read by the spine CRS registry."
+      },
+      "default_epsg": { "type": "int", "default": -1, "doc": "EPSG of tables whose SRID is not set; non-positive = report an error." },
+      "postgis": {
+        "type": "group",
+        "mandatory": true,
+        "doc": "The default PostGIS connection, and named connections as groups.",
+        "settings": {
+          "host": { "type": "string", "mandatory": true },
+          "port": { "type": "int", "mandatory": true, "min": 1, "max": 65535 },
+          "database": { "type": "string", "mandatory": true },
+          "username": { "type": "string", "mandatory": true, "secret": true },
+          "password": { "type": "string", "mandatory": true, "secret": true },
+          "encoding": { "type": "string", "mandatory": true }
+        },
+        "map": { "node": { "$ref": "postgisConnection" } }
+      },
+      "cache": {
+        "type": "group",
+        "mandatory": true,
+        "settings": {
+          "max_size": { "type": "int", "mandatory": true, "min": 0, "doc": "Size of the feature, envelope and query caches." }
+        }
+      },
+      "gdal": { "type": "group", "doc": "GDAL configuration options (CPLSetConfigOption).", "map": { "node": { "type": "string" } } },
+      "info": {
+        "type": "group",
+        "doc": "Table information by schema and table name: info.<schema>.<table>.",
+        "map": { "node": { "type": "group", "map": { "node": { "$ref": "tableInfo" } } } }
+      },
+      "bbox": { "type": "group", "removed": "since smartmet-engine-gis 23.8.28 the extents of the coordinate systems come from the PROJ database" },
+      "epsg": { "type": "group", "removed": "since smartmet-engine-gis 23.8.28 the EPSG definitions come from the PROJ database" }
+    }
+  }
+}
