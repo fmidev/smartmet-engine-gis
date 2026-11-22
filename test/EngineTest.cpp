@@ -197,6 +197,23 @@ void getShape()
   if (Fmi::OGR::exportToWkt(*again) != Fmi::OGR::exportToWkt(*geom))
     TEST_FAILED("Repeated requests should return the same shape");
 
+  // The database is part of the request: a cached shape of another database must not be used
+  {
+    auto other = finland();
+    other.pgname = "no_such_database";
+    bool failed = false;
+    try
+    {
+      gengine->getShape(nullptr, other);
+    }
+    catch (...)
+    {
+      failed = true;
+    }
+    if (!failed)
+      TEST_FAILED("A shape request for an unknown database should fail");
+  }
+
   // A where clause matching nothing gives an empty result
   auto options = finland();
   options.where = "iso_a2='XX'";

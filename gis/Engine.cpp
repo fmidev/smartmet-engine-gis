@@ -258,7 +258,10 @@ std::pair<std::string, std::string> cache_keys(const MapOptions& theOptions,
     if (theSR)
       wkt = Fmi::OGR::exportToWkt(*theSR);
 
-    std::string basic = theOptions.schema;
+    // The database must be in the key: the same table may exist in several of them
+    std::string basic = theOptions.pgname;
+    basic += '|';
+    basic += theOptions.schema;
     basic += '|';
     basic += theOptions.table;
     basic += '|';
