@@ -206,6 +206,46 @@ void getShape()
 
 // ----------------------------------------------------------------------
 
+// A feature which cannot be projected to the requested spatial reference has no geometry.
+// Removing small polygons must drop such features instead of dereferencing a null pointer.
+
+void getFeaturesWithoutGeometry()
+{
+  SmartMet::Engine::Gis::MapOptions options;
+  options.schema = "natural_earth";
+  options.table = "admin_0_countries";
+  options.fieldnames.insert("iso_a2");
+
+  // Only one side of the globe is visible in the orthographic projection
+  Fmi::SpatialReference ortho("+proj=ortho +lat_0=60 +lon_0=25 +datum=WGS84 +units=m +no_defs");
+
+  auto features = gengine->getFeatures(ortho, options);
+
+  std::size_t missing = 0;
+  for (const auto &feature : features)
+    if (!feature->geom)
+      ++missing;
+
+  if (missing == 0)
+    TEST_FAILED("Expecting some countries to have no geometry in an orthographic projection");
+
+  options.minarea = 1;
+  auto bigfeatures = gengine->getFeatures(ortho, options);
+
+  // The features without a geometry are dropped like the ones which are too small
+  if (bigfeatures.empty() || bigfeatures.size() > features.size() - missing)
+    TEST_FAILED("Expecting at most " + std::to_string(features.size() - missing) +
+                " features, got " + std::to_string(bigfeatures.size()));
+
+  for (const auto &feature : bigfeatures)
+    if (!feature->geom)
+      TEST_FAILED("Encountered a feature without a geometry");
+
+  TEST_PASSED();
+}
+
+// ----------------------------------------------------------------------
+
 void getFeatureAttributes()
 {
   SmartMet::Engine::Gis::MapOptions options;
@@ -276,6 +316,7 @@ class tests : public tframe::tests
   {
     TEST(sqlInjectionRejected);
     TEST(getFeatures);
+    TEST(getFeaturesWithoutGeometry);
     TEST(getShape);
     TEST(getFeatureAttributes);
     TEST(minarea);

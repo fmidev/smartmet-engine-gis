@@ -211,7 +211,8 @@ Fmi::Features simplify(const Fmi::Features& theFeatures, const MapOptions& theOp
 
     auto newfeature = std::make_shared<Fmi::Feature>(*feature);
 
-    if (theOptions.minarea)
+    // A feature has no geometry if the database has none or it could not be projected
+    if (theOptions.minarea && newfeature->geom)
       newfeature->geom.reset(Fmi::OGR::despeckle(*(feature->geom), *theOptions.minarea));
 
     if (theOptions.mindistance && newfeature->geom)
