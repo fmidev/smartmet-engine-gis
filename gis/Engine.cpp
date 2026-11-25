@@ -153,18 +153,26 @@ int getEpsgCode(const GDALDataPtr& connection,
 
     SafeFeature pFeature(pLayer->GetNextFeature(), featuredeleter);
 
+    // The SRID is zero if the geometry has none, and the field is null for a null geometry
+    int epsg = 0;
     if (pFeature)
-      return pFeature->GetFieldAsInteger(0);
+      epsg = pFeature->GetFieldAsInteger(0);
+
+    if (epsg > 0)
+      return epsg;
 
     auto default_epsg = config.getDefaultEPSG();
 
     if (default_epsg)
     {
       if (!config.quiet())
-        std::cerr << "Warning: sqlStmt returned null. Setting EPSG to default value "
+        std::cerr << "Warning: sqlStmt returned no SRID. Setting EPSG to default value "
                   << *default_epsg << '\n';
       return *default_epsg;
     }
+
+    if (pFeature)
+      throw Fmi::Exception(BCP, "Gis-engine: No SRID received from " + sqlStmt);
 
     throw Fmi::Exception(BCP, "Gis-engine: Null feature received from " + sqlStmt);
   }

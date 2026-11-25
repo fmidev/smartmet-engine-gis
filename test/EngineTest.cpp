@@ -12,6 +12,7 @@
 #include <spine/Reactor.h>
 #include <cmath>
 #include <cstddef>
+#include <exception>
 #include <iostream>
 #include <map>
 #include <memory>
@@ -403,6 +404,37 @@ void getMetaDataTwice()
 
 // ----------------------------------------------------------------------
 
+// The default EPSG of the configuration applies to tables whose geometries have no SRID.
+// It used to apply to empty tables only, and the metadata of other tables was refused.
+
+void getMetaDataWithoutSRID()
+{
+  SmartMet::Engine::Gis::MetaDataQueryOptions options;
+  options.schema = "fminames";
+  options.table = "kunnat";
+  options.geometry_column = "the_geom";
+
+  // The coordinates of the municipalities of Finland are longitudes and latitudes, as in the
+  // default EPSG:4326 of the test configuration
+  try
+  {
+    auto metadata = gengine->getMetaData(options);
+    if (std::abs(metadata.xmin - 19.0832) > 0.001 || std::abs(metadata.ymin - 59.4541) > 0.001 ||
+        std::abs(metadata.xmax - 31.5860) > 0.001 || std::abs(metadata.ymax - 70.0923) > 0.001)
+      TEST_FAILED("Expected bounding box 19.0832,59.4541,31.5860,70.0923 for kunnat, got " +
+                  std::to_string(metadata.xmin) + "," + std::to_string(metadata.ymin) + "," +
+                  std::to_string(metadata.xmax) + "," + std::to_string(metadata.ymax));
+  }
+  catch (const std::exception &e)
+  {
+    TEST_FAILED(std::string("Failed to get the metadata of a table without a SRID: ") + e.what());
+  }
+
+  TEST_PASSED();
+}
+
+// ----------------------------------------------------------------------
+
 void normalize()
 {
   std::string str = "ÄÖå Helsinki";
@@ -450,6 +482,7 @@ class tests : public tframe::tests
     TEST(getFeatureAttributes);
     TEST(minarea);
     TEST(populateGeometryStorage);
+    TEST(getMetaDataWithoutSRID);
     TEST(getMetaDataTwice);
     TEST(normalize);
     TEST(bbox2polygon);
