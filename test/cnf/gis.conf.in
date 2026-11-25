@@ -40,6 +40,14 @@ gdal:
 
 info:
 {
+        mml:
+        {
+                // A box which cannot be converted to WGS84 from the ETRS-TM35FIN coordinates
+                finland_seadepth_1m_eureffin:
+                {
+                        bbox = [ 1e30, 1e30, 2e30, 2e30 ];
+                }
+        }
         sasse:
         {
                 storm:

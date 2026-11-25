@@ -1064,6 +1064,15 @@ MetaData Engine::getMetaData(const MetaDataQueryOptions& theOptions) const
       metadata.xmax = table_envelope.MaxX;
       metadata.ymax = table_envelope.MaxY;
     }
+    else
+    {
+      // The failed corner is now NaN and the other one may not have been converted at all.
+      // Cache the zeros returned instead, or the next call would return something else.
+      table_envelope.MinX = 0;
+      table_envelope.MinY = 0;
+      table_envelope.MaxX = 0;
+      table_envelope.MaxY = 0;
+    }
 
     itsEnvelopeCache.insert(hash, table_envelope);
 

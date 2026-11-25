@@ -371,6 +371,38 @@ void populateGeometryStorage()
 
 // ----------------------------------------------------------------------
 
+// The metadata of a table must be the same on every call. If the bounding box could not be
+// converted to WGS84, the first call returned zeros and the following ones the failed
+// coordinates from the cache.
+
+void getMetaDataTwice()
+{
+  SmartMet::Engine::Gis::MetaDataQueryOptions options;
+  options.schema = "mml";
+  options.table = "finland_seadepth_1m_eureffin";
+  options.geometry_column = "the_geom";
+
+  auto bbox = [&options]() -> std::string
+  {
+    auto metadata = gengine->getMetaData(options);
+    return std::to_string(metadata.xmin) + "," + std::to_string(metadata.ymin) + "," +
+           std::to_string(metadata.xmax) + "," + std::to_string(metadata.ymax);
+  };
+
+  // The test configuration has a bounding box for the table which cannot be converted
+  auto first = bbox();
+  auto second = bbox();
+
+  if (first != second)
+    TEST_FAILED("The bounding box changed from " + first + " to " + second);
+  if (first != "0.000000,0.000000,0.000000,0.000000")
+    TEST_FAILED("Expected a bounding box of zeros when the conversion fails, got " + first);
+
+  TEST_PASSED();
+}
+
+// ----------------------------------------------------------------------
+
 void normalize()
 {
   std::string str = "ÄÖå Helsinki";
@@ -418,6 +450,7 @@ class tests : public tframe::tests
     TEST(getFeatureAttributes);
     TEST(minarea);
     TEST(populateGeometryStorage);
+    TEST(getMetaDataTwice);
     TEST(normalize);
     TEST(bbox2polygon);
   }
