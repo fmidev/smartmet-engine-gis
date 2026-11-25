@@ -1143,7 +1143,8 @@ void Engine::populateGeometryStorage(const PostGISIdentifierVector& thePostGISId
 #ifdef MYDEBUG
           cout << "POLYGON in SVG format: " << svgString << endl;
 #endif
-          theGeometryStorage.itsPolygons[geomName] = svgString;
+          // Polygons with the same name are merged like the lines and the geometries
+          theGeometryStorage.itsPolygons[geomName].append(svgString);
         }
         else if (geomType == wkbLineString || geomType == wkbMultiLineString)
         {

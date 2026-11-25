@@ -1,3 +1,4 @@
+#include "../gis/GeometryStorage.h"
 #include "../gis/MapOptions.h"
 #include "../gis/MetaData.h"
 #include "Engine.h"
@@ -16,6 +17,7 @@
 #include <ogr_geometry.h>
 #include <optional>
 #include <set>
+#include <sstream>
 #include <string>
 #include <variant>
 #include <vector>
@@ -295,6 +297,62 @@ void minarea()
 
 // ----------------------------------------------------------------------
 
+// Polygons with the same name in the same table are merged into one geometry, and the SVG
+// path of the name must then cover them all. It used to be the path of the last polygon only.
+
+void populateGeometryStorage()
+{
+  using SmartMet::Engine::Gis::postgis_identifier;
+
+  // Each municipality of Finland is a row, the name is that of its region
+  postgis_identifier id;
+  id.schema = "fminames";
+  id.table = "kunnat";
+  id.field = "maaknimi";
+
+  SmartMet::Engine::Gis::GeometryStorage storage;
+  gengine->populateGeometryStorage({id}, storage);
+
+  const std::string name = "Kainuu";
+
+  if (!storage.isPolygon(name))
+    TEST_FAILED("Region " + name + " should be a polygon");
+
+  const auto *geom = storage.getOGRGeometry(name, wkbMultiPolygon);
+  if (geom == nullptr)
+    TEST_FAILED("Found no geometry for region " + name);
+
+  OGREnvelope expected;
+  geom->getEnvelope(&expected);
+
+  // Extract the coordinates from the path
+  auto svg = storage.getSVGPath(name);
+  for (auto &c : svg)
+    if (c != '-' && c != '.' && (c < '0' || c > '9'))
+      c = ' ';
+
+  OGREnvelope obtained;
+  std::istringstream in(svg);
+  double x = 0;
+  double y = 0;
+  while (in >> x >> y)
+    obtained.Merge(x, y);
+
+  if (std::abs(obtained.MinX - expected.MinX) > 1e-4 ||
+      std::abs(obtained.MinY - expected.MinY) > 1e-4 ||
+      std::abs(obtained.MaxX - expected.MaxX) > 1e-4 ||
+      std::abs(obtained.MaxY - expected.MaxY) > 1e-4)
+    TEST_FAILED("The SVG path of " + name + " should cover " + std::to_string(expected.MinX) +
+                "," + std::to_string(expected.MinY) + "," + std::to_string(expected.MaxX) + "," +
+                std::to_string(expected.MaxY) + ", got " + std::to_string(obtained.MinX) + "," +
+                std::to_string(obtained.MinY) + "," + std::to_string(obtained.MaxX) + "," +
+                std::to_string(obtained.MaxY));
+
+  TEST_PASSED();
+}
+
+// ----------------------------------------------------------------------
+
 void normalize()
 {
   std::string str = "ÄÖå Helsinki";
@@ -320,6 +378,7 @@ class tests : public tframe::tests
     TEST(getShape);
     TEST(getFeatureAttributes);
     TEST(minarea);
+    TEST(populateGeometryStorage);
     TEST(normalize);
   }
 };  // class tests
