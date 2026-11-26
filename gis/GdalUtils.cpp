@@ -41,7 +41,7 @@ std::shared_ptr<OGRPolygon> bbox2polygon(double xmin, double ymin, double xmax, 
     boundary.addPoint(xmin, ymin);
     boundary.addPoint(xmin, ymax);
     boundary.addPoint(xmax, ymax);
-    boundary.addPoint(xmax, xmin);
+    boundary.addPoint(xmax, ymin);
     boundary.closeRings();
 
     std::shared_ptr<OGRPolygon> result(new OGRPolygon);

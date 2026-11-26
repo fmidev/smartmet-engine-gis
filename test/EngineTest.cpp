@@ -2,6 +2,7 @@
 #include "../gis/MapOptions.h"
 #include "../gis/MetaData.h"
 #include "Engine.h"
+#include "GdalUtils.h"
 #include "Normalize.h"
 #include <gis/OGR.h>
 #include <gis/SpatialReference.h>
@@ -364,6 +365,27 @@ void normalize()
 
 // ----------------------------------------------------------------------
 
+// The polygon of a bounding box given as four numbers. The overload is ambiguous with the one with
+// a default number of side points, hence it is called through a pointer.
+
+void bbox2polygon()
+{
+  std::shared_ptr<OGRPolygon> (*make_polygon)(double, double, double, double) =
+      &SmartMet::Engine::Gis::bbox2polygon;
+  auto polygon = make_polygon(10, 50, 30, 70);
+  OGREnvelope env;
+  polygon->getEnvelope(&env);
+  if (env.MinX != 10 || env.MinY != 50 || env.MaxX != 30 || env.MaxY != 70)
+    TEST_FAILED("Expected the envelope 10,50,30,70, got " + std::to_string(env.MinX) + "," +
+                std::to_string(env.MinY) + "," + std::to_string(env.MaxX) + "," +
+                std::to_string(env.MaxY));
+  if (polygon->get_Area() != 400)
+    TEST_FAILED("Expected the area 400, got " + std::to_string(polygon->get_Area()));
+  TEST_PASSED();
+}
+
+// ----------------------------------------------------------------------
+
 // Test driver
 class tests : public tframe::tests
 {
@@ -380,6 +402,7 @@ class tests : public tframe::tests
     TEST(minarea);
     TEST(populateGeometryStorage);
     TEST(normalize);
+    TEST(bbox2polygon);
   }
 };  // class tests
 
