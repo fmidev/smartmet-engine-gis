@@ -11,6 +11,7 @@
 #include <spine/Options.h>
 #include <spine/Reactor.h>
 #include <cmath>
+#include <cstdint>
 #include <cstddef>
 #include <exception>
 #include <iostream>
@@ -50,7 +51,7 @@ void getFeatures()
     try
     {
       const auto &value = feature->attributes.at("numero");
-      if (value.index() != 0)
+      if (!std::holds_alternative<int>(value) && !std::holds_alternative<std::int64_t>(value))
         TEST_FAILED("Expecting find 'numero' values to be integers");
     }
     catch (...)

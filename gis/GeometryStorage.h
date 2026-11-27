@@ -10,6 +10,7 @@
 #include <macgyver/DateTime.h>
 #include <macgyver/StringConversion.h>
 #include <spine/Table.h>
+#include <cstdint>
 #include <list>
 #include <map>
 #include <memory>
@@ -49,6 +50,7 @@ struct AttributeToString
   std::string operator()(const std::string& s) const { return s; }
   std::string operator()(double d) const { return Fmi::to_string(d); }
   std::string operator()(int i) const { return Fmi::to_string(i); }
+  std::string operator()(std::int64_t i) const { return Fmi::to_string(i); }
   std::string operator()(const Fmi::DateTime& t) const
   {
     return Fmi::date_time::to_iso_string(t);
