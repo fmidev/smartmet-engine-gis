@@ -19,6 +19,7 @@
 #include <macgyver/Hash.h>
 #include <macgyver/StringConversion.h>
 #include <spine/Reactor.h>
+#include <array>
 #include <cctype>
 #include <cpl_error.h>
 #include <ctime>
@@ -1063,10 +1064,33 @@ MetaData Engine::getMetaData(const MetaDataQueryOptions& theOptions) const
     Fmi::SpatialReference target("WGS84");
     Fmi::CoordinateTransformation transformation(source, target);
 
-    bool ok = (transformation.transform(table_envelope.MinX, table_envelope.MinY) &&
-               transformation.transform(table_envelope.MaxX, table_envelope.MaxY));
+    // Transform points along the whole edge of the native envelope, since in a projected
+    // system the extreme longitudes and latitudes are usually not at the corners
+    const int npoints = 100;  // per edge
+    OGREnvelope geo_envelope;
+    bool ok = true;
+    for (int i = 0; ok && i <= npoints; i++)
+    {
+      const double fx =
+          table_envelope.MinX + i * (table_envelope.MaxX - table_envelope.MinX) / npoints;
+      const double fy =
+          table_envelope.MinY + i * (table_envelope.MaxY - table_envelope.MinY) / npoints;
+      const std::array<std::pair<double, double>, 4> points{{{fx, table_envelope.MinY},
+                                                             {fx, table_envelope.MaxY},
+                                                             {table_envelope.MinX, fy},
+                                                             {table_envelope.MaxX, fy}}};
+      for (auto [x, y] : points)
+      {
+        ok = transformation.transform(x, y);
+        if (!ok)
+          break;
+        geo_envelope.Merge(x, y);
+      }
+    }
+
     if (ok)
     {
+      table_envelope = geo_envelope;
       metadata.xmin = table_envelope.MinX;
       metadata.ymin = table_envelope.MinY;
       metadata.xmax = table_envelope.MaxX;

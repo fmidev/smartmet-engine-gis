@@ -436,6 +436,32 @@ void getMetaDataWithoutSRID()
 
 // ----------------------------------------------------------------------
 
+// The geographic bounding box of a projected table must cover all the data. It used to be
+// made of the two corners of the native envelope, which in EPSG:3067 leaves out the west
+// and north of Finland.
+
+void getMetaDataProjected()
+{
+  SmartMet::Engine::Gis::MetaDataQueryOptions options;
+  options.schema = "mml";
+  options.table = "finland_province_1m_eureffin";
+  options.geometry_column = "the_geom";
+
+  // The provinces cover 19.083,59.454 ... 31.587,70.092 in WGS84
+  auto metadata = gengine->getMetaData(options);
+  auto box = std::to_string(metadata.xmin) + "," + std::to_string(metadata.ymin) + "," +
+             std::to_string(metadata.xmax) + "," + std::to_string(metadata.ymax);
+  if (metadata.xmin > 19.083 || metadata.ymin > 59.454 || metadata.xmax < 31.587 ||
+      metadata.ymax < 70.092)
+    TEST_FAILED("The bounding box " + box + " does not cover 19.083,59.454,31.587,70.092");
+  if (metadata.xmin < 15 || metadata.ymin < 59 || metadata.xmax > 34 || metadata.ymax > 71)
+    TEST_FAILED("The bounding box " + box + " is far too large");
+
+  TEST_PASSED();
+}
+
+// ----------------------------------------------------------------------
+
 void normalize()
 {
   std::string str = "ÄÖå Helsinki";
@@ -485,6 +511,7 @@ class tests : public tframe::tests
     TEST(populateGeometryStorage);
     TEST(getMetaDataWithoutSRID);
     TEST(getMetaDataTwice);
+    TEST(getMetaDataProjected);
     TEST(normalize);
     TEST(bbox2polygon);
   }
