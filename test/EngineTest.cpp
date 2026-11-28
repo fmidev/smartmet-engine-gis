@@ -14,6 +14,7 @@
 #include <cstdint>
 #include <cstddef>
 #include <exception>
+#include <geos_c.h>
 #include <iostream>
 #include <map>
 #include <memory>
@@ -43,14 +44,14 @@ void getFeatures()
 
   auto features = gengine->getFeatures(options);
 
-  for (const auto &feature : features)
+  for (const auto& feature : features)
   {
     if (!feature->geom || feature->geom->IsEmpty() != 0)
       TEST_FAILED("Encountered an empty geometry");
 
     try
     {
-      const auto &value = feature->attributes.at("numero");
+      const auto& value = feature->attributes.at("numero");
       if (!std::holds_alternative<int>(value) && !std::holds_alternative<std::int64_t>(value))
         TEST_FAILED("Expecting find 'numero' values to be integers");
     }
@@ -81,7 +82,7 @@ void sqlInjectionRejected()
       "",
       "public varoalueet"};
 
-  for (const auto &bad : evil)
+  for (const auto& bad : evil)
   {
     // Malicious schema name
     {
@@ -462,6 +463,69 @@ void getMetaDataProjected()
 
 // ----------------------------------------------------------------------
 
+namespace
+{
+std::size_t count_points(const OGRGeometry& theGeom)
+{
+  if (const auto* coll = dynamic_cast<const OGRGeometryCollection*>(&theGeom))
+  {
+    std::size_t n = 0;
+    for (int i = 0; i < coll->getNumGeometries(); i++)
+      n += count_points(*coll->getGeometryRef(i));
+    return n;
+  }
+  if (const auto* poly = dynamic_cast<const OGRPolygon*>(&theGeom))
+  {
+    std::size_t n = poly->getExteriorRing() ? poly->getExteriorRing()->getNumPoints() : 0;
+    for (int i = 0; i < poly->getNumInteriorRings(); i++)
+      n += poly->getInteriorRing(i)->getNumPoints();
+    return n;
+  }
+  return 0;
+}
+
+// The Yla-Savo municipalities: a valid coverage of 7 polygons
+SmartMet::Engine::Gis::MapOptions yla_savo()
+{
+  SmartMet::Engine::Gis::MapOptions options;
+  options.schema = "fminames";
+  options.table = "kunnat";
+  options.where = "kuntano IN (140, 239, 263, 402, 595, 762, 925)";
+  return options;
+}
+}  // namespace
+
+void coverage()
+{
+  // Simplified together, the municipalities stay a coverage: shared borders are one line, no gaps
+  auto options = yla_savo();
+  auto full = gengine->getShape(nullptr, options);
+  options.coverage = 0.02;  // degrees
+  auto simplified = gengine->getShape(nullptr, options);
+  if (!full || !simplified)
+    TEST_FAILED("Expected a shape");
+  if (count_parts(*full) != 7 || count_parts(*simplified) != 7)
+    TEST_FAILED("Expected 7 municipalities, got " + std::to_string(count_parts(*full)) + " and " +
+                std::to_string(count_parts(*simplified)));
+  if (count_points(*simplified) >= count_points(*full))
+    TEST_FAILED("Expected fewer points: " + std::to_string(count_points(*simplified)) + " of " +
+                std::to_string(count_points(*full)));
+
+  GEOSContextHandle_t ctx = OGRGeometry::createGEOSContext();
+  GEOSGeom g = simplified->exportToGEOS(ctx);
+  const int valid = GEOSCoverageIsValid_r(ctx, g, 0, nullptr);
+  GEOSGeom_destroy_r(ctx, g);
+  OGRGeometry::freeGEOSContext(ctx);
+  if (valid != 1)
+    TEST_FAILED("The simplified municipalities are not a valid coverage");
+
+  if (gengine->getShape(nullptr, options) != simplified)
+    TEST_FAILED("The simplified shape should come from the cache");
+  TEST_PASSED();
+}
+
+// ----------------------------------------------------------------------
+
 void normalize()
 {
   std::string str = "ÄÖå Helsinki";
@@ -498,7 +562,7 @@ void bbox2polygon()
 class tests : public tframe::tests
 {
   // Overridden message separator
-  virtual const char *error_message_prefix() const { return "\n\t"; }
+  virtual const char* error_message_prefix() const { return "\n\t"; }
   // Main test suite
   void test()
   {
@@ -512,6 +576,7 @@ class tests : public tframe::tests
     TEST(getMetaDataWithoutSRID);
     TEST(getMetaDataTwice);
     TEST(getMetaDataProjected);
+    TEST(coverage);
     TEST(normalize);
     TEST(bbox2polygon);
   }

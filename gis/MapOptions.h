@@ -35,6 +35,12 @@ struct MapOptions
   // convert from pixel tolerances).
   Fmi::GeometryAmalgamator amalgamator;
   Fmi::GeometrySimplifier simplifier;
+
+  // Coverage simplification: when set, the polygons of the shape are simplified together
+  // (GEOS CoverageSimplifyVW) with this linear tolerance in the CRS units of the result, so that
+  // the borders of neighbouring polygons stay one line. Replaces the simplifier above; minarea
+  // and mindistance are applied before it. Used for regional maps (groups of municipalities).
+  std::optional<double> coverage;
 };
 
 }  // namespace Gis

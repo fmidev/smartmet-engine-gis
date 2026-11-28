@@ -20,6 +20,7 @@ INCLUDES += \
 LIBS += \
 	../gis.so \
 	$(REQUIRED_LIBS) \
+	-lgeos_c \
 	-lsmartmet-spine \
 	-lsmartmet-gis \
 	-lsmartmet-macgyver \

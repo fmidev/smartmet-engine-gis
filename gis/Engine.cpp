@@ -23,6 +23,7 @@
 #include <cctype>
 #include <cpl_error.h>
 #include <ctime>
+#include <geos_c.h>
 #include <iostream>
 #include <map>
 #include <memory>
@@ -289,6 +290,8 @@ std::pair<std::string, std::string> cache_keys(const MapOptions& theOptions,
     key += Fmi::to_string(theOptions.amalgamator.hash_value());
     key += '|';
     key += Fmi::to_string(theOptions.simplifier.hash_value());
+    key += "|cov=";
+    key += (theOptions.coverage ? Fmi::to_string(*theOptions.coverage) : std::string("none"));
 
     return std::make_pair(basic, key);
   }
@@ -306,14 +309,8 @@ std::pair<std::string, std::string> cache_keys(const MapOptions& theOptions,
 
 bool get_field_time(OGRFeature& feature, int field, tm& t)
 {
-  return feature.GetFieldAsDateTime(field,
-                                    &t.tm_year,
-                                    &t.tm_mon,
-                                    &t.tm_mday,
-                                    &t.tm_hour,
-                                    &t.tm_min,
-                                    &t.tm_sec,
-                                    &t.tm_isdst);
+  return feature.GetFieldAsDateTime(
+      field, &t.tm_year, &t.tm_mon, &t.tm_mday, &t.tm_hour, &t.tm_min, &t.tm_sec, &t.tm_isdst);
 }
 
 // ----------------------------------------------------------------------
@@ -603,6 +600,55 @@ void simplify_by_distance(OGRGeometryPtr& geom, double theDistance)
  */
 // ----------------------------------------------------------------------
 
+// ----------------------------------------------------------------------
+/*!
+ * \brief Simplify the polygons of a geometry together as a coverage
+ *
+ * GEOS CoverageSimplifyVW keeps the shared edges of neighbouring polygons identical, so heavy
+ * simplification leaves no gaps or overlaps between them. An input that is not a valid coverage
+ * is simplified anyway, with one warning naming the query.
+ */
+// ----------------------------------------------------------------------
+
+OGRGeometryPtr simplify_coverage(const OGRGeometryPtr& geom,
+                                 double theTolerance,
+                                 const MapOptions& theOptions)
+{
+  if (!geom || geom->IsEmpty())
+    return geom;
+
+  GEOSContextHandle_t ctx = OGRGeometry::createGEOSContext();
+  GEOSGeom input = geom->exportToGEOS(ctx);
+  if (!input)
+  {
+    OGRGeometry::freeGEOSContext(ctx);
+    throw Fmi::Exception(BCP, "Failed to convert the shape to GEOS for coverage simplification");
+  }
+
+  if (GEOSCoverageIsValid_r(ctx, input, 0, nullptr) != 1)
+    std::cerr << "Warning: the shape " << theOptions.schema << '.' << theOptions.table
+              << (theOptions.where ? " where " + *theOptions.where : std::string())
+              << " is not a valid coverage; simplified anyway\n";
+
+  GEOSGeom output = GEOSCoverageSimplifyVW_r(ctx, input, theTolerance, 0);
+  GEOSGeom_destroy_r(ctx, input);
+  if (!output)
+  {
+    OGRGeometry::freeGEOSContext(ctx);
+    throw Fmi::Exception(BCP, "GEOS coverage simplification failed");
+  }
+
+  OGRGeometryPtr result(OGRGeometryFactory::createFromGEOS(ctx, output));
+  GEOSGeom_destroy_r(ctx, output);
+  OGRGeometry::freeGEOSContext(ctx);
+  if (!result)
+    throw Fmi::Exception(BCP, "Failed to convert the coverage simplification result from GEOS");
+
+  if (const auto* sr = geom->getSpatialReference())
+    result->assignSpatialReference(sr);
+  return result;
+}
+
 OGRGeometryPtr apply_simplification_pipeline(OGRGeometryPtr geom, const MapOptions& theOptions)
 {
   if (geom)
@@ -613,6 +659,10 @@ OGRGeometryPtr apply_simplification_pipeline(OGRGeometryPtr geom, const MapOptio
 
   if (theOptions.mindistance && geom)
     simplify_by_distance(geom, *theOptions.mindistance);
+
+  // A coverage is simplified as a whole instead of polygon by polygon
+  if (theOptions.coverage && geom)
+    return simplify_coverage(geom, *theOptions.coverage, theOptions);
 
   if (geom)
   {
@@ -856,7 +906,7 @@ OGRGeometryPtr Engine::getShape(const Fmi::SpatialReference* theSR,
     static const Fmi::GeometryAmalgamator default_amalgamator;
     static const Fmi::GeometrySimplifier default_simplifier;
     const bool needs_pipeline =
-        theOptions.minarea || theOptions.mindistance ||
+        theOptions.minarea || theOptions.mindistance || theOptions.coverage ||
         theOptions.amalgamator.hash_value() != default_amalgamator.hash_value() ||
         theOptions.simplifier.hash_value() != default_simplifier.hash_value();
 
@@ -967,9 +1017,9 @@ Fmi::Features Engine::getFeatures(const Fmi::SpatialReference* theSR,
     // amalgamator is intentionally not honoured on the per-feature path
     // (see simplify() above).
     static const Fmi::GeometrySimplifier default_simplifier;
-    const bool needs_simplify = theOptions.minarea || theOptions.mindistance ||
-                                theOptions.simplifier.hash_value() !=
-                                    default_simplifier.hash_value();
+    const bool needs_simplify =
+        theOptions.minarea || theOptions.mindistance ||
+        theOptions.simplifier.hash_value() != default_simplifier.hash_value();
     if (!needs_simplify)
       return ret;
 
