@@ -20,6 +20,7 @@
 #include <macgyver/StringConversion.h>
 #include <spine/Reactor.h>
 #include <cctype>
+#include <cpl_error.h>
 #include <ctime>
 #include <iostream>
 #include <map>
@@ -48,6 +49,18 @@ namespace Gis
 {
 namespace
 {
+// GDAL reports the reason for most failures through the CPL error state instead
+// of the return value. This returns the pending message as a suffix for an
+// exception message, ": <message>", or an empty string if GDAL has reported
+// nothing since the last CPLErrorReset().
+std::string gdal_error_suffix()
+{
+  const char* msg = CPLGetLastErrorMsg();
+  if (msg == nullptr || *msg == '\0')
+    return {};
+  return std::string(": ") + msg;
+}
+
 // ----------------------------------------------------------------------
 /*!
  * \brief Validate a SQL identifier (schema, table or column name)
@@ -130,10 +143,13 @@ int getEpsgCode(const GDALDataPtr& connection,
                                       quote_identifier(schema),
                                       quote_identifier(table));
 
+    CPLErrorReset();
     SafeLayer pLayer(connection->ExecuteSQL(sqlStmt.c_str(), nullptr, nullptr), layerdeleter);
 
     if (!pLayer)
-      throw Fmi::Exception(BCP, "Gis-engine: PostGIS metadata query failed: '" + sqlStmt + "'");
+      throw Fmi::Exception(
+          BCP,
+          "Gis-engine: PostGIS metadata query failed: '" + sqlStmt + "'" + gdal_error_suffix());
 
     SafeFeature pFeature(pLayer->GetNextFeature(), featuredeleter);
 
@@ -319,10 +335,12 @@ void read_timesteps(const GDALDataPtr& connection,
                   quote_identifier(theOptions.schema),
                   quote_identifier(theOptions.table));
 
+  CPLErrorReset();
   SafeLayer pLayer(connection->ExecuteSQL(sqlStmt.c_str(), nullptr, nullptr), layerdeleter);
 
   if (!pLayer)
-    throw Fmi::Exception(BCP, "Gis-engine: PostGIS metadata query failed: '" + sqlStmt + "'");
+    throw Fmi::Exception(
+        BCP, "Gis-engine: PostGIS metadata query failed: '" + sqlStmt + "'" + gdal_error_suffix());
 
   while (true)
   {
@@ -365,15 +383,18 @@ void read_time_interval(const GDALDataPtr& connection,
       quote_identifier(theOptions.schema),
       quote_identifier(theOptions.table));
 
+  CPLErrorReset();
   SafeLayer pLayer(connection->ExecuteSQL(sqlStmt.c_str(), nullptr, nullptr), layerdeleter);
 
   if (!pLayer)
-    throw Fmi::Exception(BCP, "Gis-engine: PostGIS metadata query failed: '" + sqlStmt + "'");
+    throw Fmi::Exception(
+        BCP, "Gis-engine: PostGIS metadata query failed: '" + sqlStmt + "'" + gdal_error_suffix());
 
   SafeFeature pFeature(pLayer->GetNextFeature(), featuredeleter);
 
   if (!pFeature)
-    throw Fmi::Exception(BCP, "Gis-engine: PostGIS feature query failed: '" + sqlStmt + "'");
+    throw Fmi::Exception(
+        BCP, "Gis-engine: PostGIS feature query failed: '" + sqlStmt + "'" + gdal_error_suffix());
 
   tm start_tm{};
   tm end_tm{};
@@ -642,22 +663,27 @@ OGREnvelope Engine::getTableEnvelope(const GDALDataPtr& connection,
     auto layerdeleter = [&](OGRLayer* p) { connection->ReleaseResultSet(p); };
     using SafeLayer = std::unique_ptr<OGRLayer, decltype(layerdeleter)>;
 
+    CPLErrorReset();
     SafeLayer pLayer(connection->ExecuteSQL(sqlStmt.c_str(), nullptr, nullptr), layerdeleter);
 
     if (!pLayer)
-      throw Fmi::Exception(BCP, "Gis-engine: PostGIS metadata query failed: '" + sqlStmt + "'");
+      throw Fmi::Exception(
+          BCP,
+          "Gis-engine: PostGIS metadata query failed: '" + sqlStmt + "'" + gdal_error_suffix());
 
     SafeFeature pFeature(pLayer->GetNextFeature(), featuredeleter);
 
     if (!pFeature)
-      throw Fmi::Exception(BCP, "Gis-engine: PostGIS feature query failed: '" + sqlStmt + "'");
+      throw Fmi::Exception(
+          BCP, "Gis-engine: PostGIS feature query failed: '" + sqlStmt + "'" + gdal_error_suffix());
 
     // get geometry
     OGRGeometry* pGeometry = pFeature->GetGeometryRef();
 
     if (!pGeometry)
     {
-      Fmi::Exception ex(BCP, "Gis-engine: PostGIS feature query failed: '" + sqlStmt + "'");
+      Fmi::Exception ex(
+          BCP, "Gis-engine: PostGIS feature query failed: '" + sqlStmt + "'" + gdal_error_suffix());
       if (quiet)
         ex.disableLogging();
       throw ex;
