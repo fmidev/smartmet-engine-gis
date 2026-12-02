@@ -3,7 +3,7 @@
 %define SPECNAME smartmet-engine-%{DIRNAME}
 Summary: SmartMet GIS engine
 Name: %{SPECNAME}
-Version: 26.11.30
+Version: 26.12.2
 Release: 1%{?dist}.fmi
 License: MIT
 Group: SmartMet/Engines
@@ -37,9 +37,9 @@ Requires: libtiff
 BuildRequires: make
 BuildRequires: rpm-build
 BuildRequires: smartmet-library-gis-devel >= 26.10.16
-BuildRequires: smartmet-library-newbase-devel >= 26.10.16
-BuildRequires: smartmet-library-spine-devel >= 26.10.16
-BuildRequires: smartmet-library-macgyver-devel >= 26.10.16
+BuildRequires: smartmet-library-newbase-devel >= 26.12.2
+BuildRequires: smartmet-library-spine-devel >= 26.12.2
+BuildRequires: smartmet-library-macgyver-devel >= 26.12.2
 BuildRequires: smartmet-utils-devel >= 26.9.3
 BuildRequires: zlib-devel
 BuildRequires: sqlite3pp-devel >= 1.0.9
@@ -51,8 +51,8 @@ Requires: %{smartmet_boost}-thread
 Requires: gdal312-libs
 Requires: geos313
 Requires: smartmet-library-gis >= 26.10.17
-Requires: smartmet-library-spine >= 26.10.17
-Requires: smartmet-library-macgyver >= 26.10.17
+Requires: smartmet-library-spine >= 26.12.2
+Requires: smartmet-library-macgyver >= 26.12.2
 Provides: %{SPECNAME}
 Obsoletes: smartmet-brainstorm-gis < 16.11.1
 Obsoletes: smartmet-brainstorm-gis-debuginfo < 16.11.1
@@ -62,8 +62,8 @@ Obsoletes: smartmet-brainstorm-gis-debuginfo < 16.11.1
 #TestRequires: zlib-devel
 #TestRequires: smartmet-library-gis-devel >= 26.10.16
 #TestRequires: smartmet-library-regression >= 26.10.17
-#TestRequires: smartmet-library-spine-devel >= 26.10.16
-#TestRequires: smartmet-library-macgyver-devel >= 26.10.16
+#TestRequires: smartmet-library-spine-devel >= 26.12.2
+#TestRequires: smartmet-library-macgyver-devel >= 26.12.2
 #TestRequires: smartmet-test-db >= 26.5.8
 #TestRequires: smartmet-utils-devel >= 26.9.3
 
@@ -76,7 +76,7 @@ Group: SmartMet/Development
 Provides: %{SPECNAME}-devel
 Requires: %{SPECNAME} = %{version}-%{release}
 Requires: smartmet-library-gis >= 26.10.17
-Requires: smartmet-library-spine >= 26.10.17
+Requires: smartmet-library-spine >= 26.12.2
 Obsoletes: smartmet-brainstorm-gis-devel < 16.11.1
 %description -n %{SPECNAME}-devel
 SmartMet %{SPECNAME} development headers.
@@ -104,6 +104,11 @@ rm -rf $RPM_BUILD_ROOT
 %{_includedir}/smartmet/engines/%{DIRNAME}/*.h
 
 %changelog
+* Wed Dec 02 2026 Mika Heiskanen <mika.heiskanen@fmi.fi> - 26.12.2-1.fmi
+- Features without a geometry no longer crash the server when minarea is set
+- All the polygons of a name are kept in its SVG path
+- Fixed the last corner of the bounding box polygon
+
 * Mon Nov 30 2026 Mika Heiskanen <mika.heiskanen@fmi.fi> - 26.11.30-1.fmi
 - GDAL error messages are now included in the exceptions thrown when a GDAL call fails
 
