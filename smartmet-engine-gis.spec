@@ -4,7 +4,7 @@
 Summary: SmartMet GIS engine
 Name: %{SPECNAME}
 Version: 26.12.3
-Release: 2%{?dist}.fmi
+Release: 3%{?dist}.fmi
 License: MIT
 Group: SmartMet/Engines
 URL: https://github.com/fmidev/smartmet-engine-gis
@@ -36,7 +36,7 @@ Requires: libtiff
 
 BuildRequires: make
 BuildRequires: rpm-build
-BuildRequires: smartmet-library-gis-devel >= 26.12.3
+BuildRequires: smartmet-library-gis-devel >= 26.12.3-2
 BuildRequires: smartmet-library-newbase-devel >= 26.12.3
 BuildRequires: smartmet-library-spine-devel >= 26.12.3
 BuildRequires: smartmet-library-macgyver-devel >= 26.12.3
@@ -50,7 +50,7 @@ Requires: %{smartmet_boost}-system
 Requires: %{smartmet_boost}-thread
 Requires: gdal312-libs
 Requires: geos313
-Requires: smartmet-library-gis >= 26.12.3
+Requires: smartmet-library-gis >= 26.12.3-2
 Requires: smartmet-library-spine >= 26.12.3
 Requires: smartmet-library-macgyver >= 26.12.3
 Provides: %{SPECNAME}
@@ -60,7 +60,7 @@ Obsoletes: smartmet-brainstorm-gis-debuginfo < 16.11.1
 #TestRequires: gdal312-devel
 #TestRequires: bzip2-devel
 #TestRequires: zlib-devel
-#TestRequires: smartmet-library-gis-devel >= 26.12.3
+#TestRequires: smartmet-library-gis-devel >= 26.12.3-2
 #TestRequires: smartmet-library-regression >= 26.10.17
 #TestRequires: smartmet-library-spine-devel >= 26.12.3
 #TestRequires: smartmet-library-macgyver-devel >= 26.12.3
@@ -75,7 +75,7 @@ Summary: SmartMet %{SPECNAME} development headers
 Group: SmartMet/Development
 Provides: %{SPECNAME}-devel
 Requires: %{SPECNAME} = %{version}-%{release}
-Requires: smartmet-library-gis >= 26.12.3
+Requires: smartmet-library-gis >= 26.12.3-2
 Requires: smartmet-library-spine >= 26.12.3
 Obsoletes: smartmet-brainstorm-gis-devel < 16.11.1
 %description -n %{SPECNAME}-devel
@@ -104,6 +104,11 @@ rm -rf $RPM_BUILD_ROOT
 %{_includedir}/smartmet/engines/%{DIRNAME}/*.h
 
 %changelog
+* Thu Dec 3 2026 Mika Heiskanen <mika.heiskanen@fmi.fi> - 26.12.3-3.fmi
+- Use default_epsg for tables whose geometries have no SRID
+- Handle the 64-bit integer alternative of Fmi::Attribute
+- Compute the geographic bounding box of projected tables from the whole envelope edge
+
 * Thu Dec 3 2026 Mika Heiskanen <mika.heiskanen@fmi.fi> - 26.12.3-2.fmi
 - Include the database name in the geometry cache keys
 - Do not cache a bounding box which could not be converted to WGS84
