@@ -3,8 +3,8 @@
 %define SPECNAME smartmet-engine-%{DIRNAME}
 Summary: SmartMet GIS engine
 Name: %{SPECNAME}
-Version: 26.12.3
-Release: 3%{?dist}.fmi
+Version: 26.12.4
+Release: 1%{?dist}.fmi
 License: MIT
 Group: SmartMet/Engines
 URL: https://github.com/fmidev/smartmet-engine-gis
@@ -109,6 +109,10 @@ rm -rf $RPM_BUILD_ROOT
 %{_includedir}/smartmet/engines/%{DIRNAME}/*.h
 
 %changelog
+* Fri Dec 4 2026 Mika Heiskanen <mika.heiskanen@fmi.fi> - 26.12.4-1.fmi
+- MapOptions::coverage: simplify the polygons of a region together (GEOS CoverageSimplifyVW), keeping shared borders
+- Added a configuration schema, installed under /usr/share/smartmet/config-schema
+
 * Thu Dec 3 2026 Mika Heiskanen <mika.heiskanen@fmi.fi> - 26.12.3-3.fmi
 - Use default_epsg for tables whose geometries have no SRID
 - Handle the 64-bit integer alternative of Fmi::Attribute
