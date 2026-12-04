@@ -38,10 +38,10 @@
       "quiet": { "type": "bool", "default": true },
       "crsDefinitionDir": {
         "type": "string",
-        "default": "",
+        "mandatory": true,
         "format": "path",
         "pathBase": "file-dir",
-        "doc": "Directory of the CRS definition files (*.conf) read by the spine CRS registry."
+        "doc": "Directory of the CRS definition files (*.conf) read by the spine CRS registry; the engine does not start if it does not exist."
       },
       "default_epsg": { "type": "int", "default": -1, "doc": "EPSG of tables whose SRID is not set; non-positive = report an error." },
       "postgis": {
