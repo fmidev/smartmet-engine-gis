@@ -50,8 +50,6 @@ Requires: %{smartmet_boost}-system
 Requires: %{smartmet_boost}-thread
 Requires: gdal312-libs
 Requires: geos313
-Requires: smartmet-library-gis >= 26.12.3-2
-Requires: smartmet-library-spine >= 26.12.3
 Requires: smartmet-library-macgyver >= 26.12.3
 Provides: %{SPECNAME}
 Obsoletes: smartmet-brainstorm-gis < 16.11.1
@@ -75,8 +73,12 @@ Summary: SmartMet %{SPECNAME} development headers
 Group: SmartMet/Development
 Provides: %{SPECNAME}-devel
 Requires: %{SPECNAME} = %{version}-%{release}
-Requires: smartmet-library-gis >= 26.12.3-2
-Requires: smartmet-library-spine >= 26.12.3
+Requires: smartmet-library-macgyver-devel
+Requires: smartmet-library-gis-devel >= 26.12.3-2
+Requires: smartmet-library-spine-devel >= 26.12.3
+Requires: libconfig17-devel
+Requires: %{smartmet_boost}-devel
+Requires: gdal312-devel
 Obsoletes: smartmet-brainstorm-gis-devel < 16.11.1
 %description -n %{SPECNAME}-devel
 SmartMet %{SPECNAME} development headers.
