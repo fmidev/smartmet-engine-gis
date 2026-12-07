@@ -1,5 +1,6 @@
 #include "Engine.h"
 #include "Config.h"
+#include "GdalUtils.h"
 #include "MapOptions.h"
 #include "Normalize.h"
 #include <boost/algorithm/string/join.hpp>
@@ -1111,32 +1112,10 @@ MetaData Engine::getMetaData(const MetaDataQueryOptions& theOptions) const
         connection, theOptions.schema, theOptions.table, theOptions.geometry_column, *itsConfig);
 
     Fmi::SpatialReference source(epsg);
-    Fmi::SpatialReference target("WGS84");
-    Fmi::CoordinateTransformation transformation(source, target);
 
-    // Transform points along the whole edge of the native envelope, since in a projected
-    // system the extreme longitudes and latitudes are usually not at the corners
-    const int npoints = 100;  // per edge
+    // The edge of the native envelope is followed, and a pole inside it is noticed
     OGREnvelope geo_envelope;
-    bool ok = true;
-    for (int i = 0; ok && i <= npoints; i++)
-    {
-      const double fx =
-          table_envelope.MinX + i * (table_envelope.MaxX - table_envelope.MinX) / npoints;
-      const double fy =
-          table_envelope.MinY + i * (table_envelope.MaxY - table_envelope.MinY) / npoints;
-      const std::array<std::pair<double, double>, 4> points{{{fx, table_envelope.MinY},
-                                                             {fx, table_envelope.MaxY},
-                                                             {table_envelope.MinX, fy},
-                                                             {table_envelope.MaxX, fy}}};
-      for (auto [x, y] : points)
-      {
-        ok = transformation.transform(x, y);
-        if (!ok)
-          break;
-        geo_envelope.Merge(x, y);
-      }
-    }
+    const bool ok = geographicEnvelope(table_envelope, source, geo_envelope);
 
     if (ok)
     {
@@ -1148,7 +1127,6 @@ MetaData Engine::getMetaData(const MetaDataQueryOptions& theOptions) const
     }
     else
     {
-      // The failed corner is now NaN and the other one may not have been converted at all.
       // Cache the zeros returned instead, or the next call would return something else.
       table_envelope.MinX = 0;
       table_envelope.MinY = 0;

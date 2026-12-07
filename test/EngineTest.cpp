@@ -526,6 +526,66 @@ void coverage()
 
 // ----------------------------------------------------------------------
 
+// A pole inside a projected bounding box is not on the edge of the box: the geographic box
+// must reach the pole and cover all longitudes.
+
+void geographicEnvelope()
+{
+  using SmartMet::Engine::Gis::geographicEnvelope;
+
+  auto str = [](const OGREnvelope& e)
+  {
+    return std::to_string(e.MinX) + "," + std::to_string(e.MinY) + "," + std::to_string(e.MaxX) +
+           "," + std::to_string(e.MaxY);
+  };
+  auto box = [](double x1, double y1, double x2, double y2)
+  {
+    OGREnvelope e;
+    e.MinX = x1;
+    e.MinY = y1;
+    e.MaxX = x2;
+    e.MaxY = y2;
+    return e;
+  };
+
+  OGREnvelope geo;
+
+  // Arctic polar stereographic, the pole in the middle. The corners are at about 77.2N.
+  if (!geographicEnvelope(box(-1e6, -1e6, 1e6, 1e6), Fmi::SpatialReference(3995), geo))
+    TEST_FAILED("Failed to convert the arctic box");
+  if (geo.MinX != -180 || geo.MaxX != 180 || geo.MaxY != 90 || geo.MinY < 76 || geo.MinY > 78)
+    TEST_FAILED("Arctic box with the pole: got " + str(geo));
+
+  // The same projection, the pole outside the box
+  if (!geographicEnvelope(box(1e6, -5e5, 2e6, 5e5), Fmi::SpatialReference(3995), geo))
+    TEST_FAILED("Failed to convert the arctic box without the pole");
+  if (geo.MaxY > 81.5 || geo.MinY < 69 || geo.MinX < 60 || geo.MaxX > 120)
+    TEST_FAILED("Arctic box without the pole: got " + str(geo));
+
+  // Antarctic polar stereographic, the pole inside but not in the middle
+  if (!geographicEnvelope(box(-2e5, -3e6, 3e6, 1e5), Fmi::SpatialReference(3031), geo))
+    TEST_FAILED("Failed to convert the antarctic box");
+  if (geo.MinX != -180 || geo.MaxX != 180 || geo.MinY != -90 || geo.MaxY > -40)
+    TEST_FAILED("Antarctic box with the pole: got " + str(geo));
+
+  // In latitudes and longitudes the pole is a line: the longitudes are not widened
+  if (!geographicEnvelope(box(20, 60, 30, 90), Fmi::SpatialReference(4326), geo))
+    TEST_FAILED("Failed to convert the geographic box");
+  if (std::abs(geo.MinX - 20) > 1e-6 || std::abs(geo.MaxX - 30) > 1e-6 ||
+      std::abs(geo.MinY - 60) > 1e-6 || std::abs(geo.MaxY - 90) > 1e-6)
+    TEST_FAILED("Geographic box to the pole: got " + str(geo));
+
+  // Transverse Mercator far from the poles
+  if (!geographicEnvelope(box(60000, 6600000, 740000, 7780000), Fmi::SpatialReference(3067), geo))
+    TEST_FAILED("Failed to convert the EPSG:3067 box");
+  if (geo.MinX < 15 || geo.MaxX > 34 || geo.MinY < 59 || geo.MaxY > 71)
+    TEST_FAILED("EPSG:3067 box: got " + str(geo));
+
+  TEST_PASSED();
+}
+
+// ----------------------------------------------------------------------
+
 void normalize()
 {
   std::string str = "ÄÖå Helsinki";
@@ -576,6 +636,7 @@ class tests : public tframe::tests
     TEST(getMetaDataWithoutSRID);
     TEST(getMetaDataTwice);
     TEST(getMetaDataProjected);
+    TEST(geographicEnvelope);
     TEST(coverage);
     TEST(normalize);
     TEST(bbox2polygon);

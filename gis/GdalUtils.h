@@ -10,6 +10,11 @@
 class NFmiPoint;
 class NFmiRect;
 
+namespace Fmi
+{
+class SpatialReference;
+}
+
 #undef GDAL_VERSION_ID
 #define GDAL_VERSION_ID (100*GDAL_VERSION_MAJOR + GDAL_VERSION_MINOR)
 
@@ -27,6 +32,12 @@ std::shared_ptr<OGRPolygon> bbox2polygon(
     double xmin, double ymin, double xmax, double ymax, int num_side_points = 10);
 
 std::string WKT(const OGRGeometry &geometry);
+
+// The WGS84 bounding box of a bounding box given in another spatial reference. Returns false
+// and leaves the result untouched if the box cannot be converted.
+bool geographicEnvelope(const OGREnvelope &envelope,
+                        const Fmi::SpatialReference &source,
+                        OGREnvelope &result);
 
 class GeometryConv : public OGRCoordinateTransformation
 {
