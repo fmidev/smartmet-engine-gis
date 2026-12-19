@@ -16,12 +16,14 @@
 #include <gis/Host.h>
 #include <gis/OGR.h>
 #include <gis/PostGIS.h>
+#include <macgyver/Cancellation.h>
 #include <macgyver/DateTime.h>
 #include <macgyver/Exception.h>
 #include <macgyver/Hash.h>
 #include <macgyver/StringConversion.h>
 #include <spine/Reactor.h>
 #include <array>
+#include <chrono>
 #include <cctype>
 #include <cpl_error.h>
 #include <ctime>
@@ -832,6 +834,56 @@ Spine::CRSRegistry& Engine::getCRSRegistry()
   }
 }
 
+// A viewport can miss the same map on many threads at once. Run the loader
+// on the first caller and let the others wait without holding a cache lock.
+template <typename Loader>
+OGRGeometryPtr Engine::cachedShape(const std::string& key, Loader load) const
+{
+  if (auto hit = itsCache.find(key))
+    return *hit;
+
+  Fmi::check_cancelled();
+  std::unique_lock lock(itsShapeMutex);
+  if (auto it = itsShapeLoads.find(key); it != itsShapeLoads.end())
+  {
+    auto result = it->second;
+    lock.unlock();
+    while (result.wait_for(std::chrono::milliseconds(25)) != std::future_status::ready)
+      Fmi::check_cancelled();
+    Fmi::check_cancelled();
+    return result.get();
+  }
+
+  // A previous load may have finished between the miss and taking the lock.
+  if (auto hit = itsCache.find(key))
+    return *hit;
+
+  std::promise<OGRGeometryPtr> promise;
+  auto result = promise.get_future().share();
+  auto pending = itsShapeLoads.emplace(key, result).first;
+  lock.unlock();
+  try
+  {
+    // The initiating client can disconnect while other requests still need this map.
+    Fmi::CancellationScope shared(nullptr);
+    auto geom = load();
+    // An empty database result or a shape simplified away must not become
+    // a permanent blank map. Share it only with the current waiters.
+    if (geom && !geom->IsEmpty())
+      itsCache.insert(key, geom);
+    promise.set_value(geom);
+  }
+  catch (...)
+  {
+    promise.set_exception(std::current_exception());
+  }
+  lock.lock();
+  itsShapeLoads.erase(pending);
+  lock.unlock();
+  Fmi::check_cancelled();
+  return result.get();
+}
+
 // ----------------------------------------------------------------------
 /*!
  * \brief Fetch a shape from the database
@@ -867,36 +919,16 @@ OGRGeometryPtr Engine::getShape(const Fmi::SpatialReference* theSR,
     const auto& basic_key = keys.first;
     const auto& full_key = keys.second;
 
-    auto obj = itsCache.find(full_key);
-    if (obj)
-      return *obj;
-
-    // Find full map from the cache
-
-    OGRGeometryPtr geom;
-
-    obj = itsCache.find(basic_key);
-    if (obj)
-      geom = *obj;
-    else
+    auto basic = [&]
     {
-      // Read it from the database
-      auto connection = db_connection(*itsConfig, theOptions.pgname);
-
-      std::string name = theOptions.schema + "." + theOptions.table;
-      geom = Fmi::PostGIS::read(theSR, connection, name, theOptions.where);
-
-      // Cache the result if it's not empty. Testing the pointer alone is not
-      // enough: PostGIS::read() always returns a geometry collection, and that
-      // collection is empty when the table has no matching rows. Caching an
-      // empty result would be permanent -- the cache has no expiry, and an
-      // entry that every request hits is never evicted -- and it renders as
-      // either a silently blank map or, once minarea/mindistance despeckles the
-      // empty collection down to nullptr, a "Requested map data is empty"
-      // error for every later request in this process.
-      if (geom && geom->IsEmpty() == 0)
-        itsCache.insert(basic_key, geom);
-    }
+      return cachedShape(basic_key,
+                         [&]
+                         {
+                           auto connection = db_connection(*itsConfig, theOptions.pgname);
+                           const auto name = theOptions.schema + "." + theOptions.table;
+                           return Fmi::PostGIS::read(theSR, connection, name, theOptions.where);
+                         });
+    };
 
     // Skip the pipeline when no simplification has been requested. The new
     // amalgamator and simplifier objects no-op when inactive, but comparing
@@ -909,27 +941,12 @@ OGRGeometryPtr Engine::getShape(const Fmi::SpatialReference* theSR,
         theOptions.simplifier.hash_value() != default_simplifier.hash_value();
 
     if (!needs_pipeline)
-      return geom;
+      return basic();
 
-    // Apply the simplification pipeline. Order:
-    //   1) amalgamator (merges nearby polygons via constrained Delaunay)
-    //   2) minarea  (despeckle isolated polygons by km^2)
-    //   3) mindistance (GEOS SimplifyPreserveTopology in km)
-    //   4) simplifier (Douglas-Peucker / Visvalingam-Whyatt, pixel-based)
-    // Amalgamation runs first so that minarea drops the small islands the
-    // amalgamator could not merge into a neighbour, and so that the new
-    // simplifier operates on the merged outline.
-
-    geom = apply_simplification_pipeline(geom, theOptions);
-
-    // Cache the result. Empty is not cached for the same reason as above: the
-    // pipeline can legitimately simplify a geometry away, but the result would
-    // then be served as a blank map forever.
-
-    if (geom && geom->IsEmpty() == 0)
-      itsCache.insert(full_key, geom);
-
-    return geom;
+    // Different simplifications share the database read, but only identical
+    // pipelines share the processed geometry.
+    return cachedShape(full_key,
+                       [&] { return apply_simplification_pipeline(basic(), theOptions); });
   }
   catch (...)
   {

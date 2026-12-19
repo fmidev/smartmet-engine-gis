@@ -11,7 +11,10 @@
 #include <macgyver/CacheStats.h>
 #include <spine/SmartMetEngine.h>
 #include <cstddef>
+#include <future>
+#include <map>
 #include <memory>
+#include <mutex>
 #include <ogr_geometry.h>
 #include <string>
 
@@ -84,6 +87,13 @@ class Engine : public SmartMet::Spine::SmartMetEngine
   // cache for envelopes
   using EnvelopeCache = Fmi::Cache::Cache<std::size_t, OGREnvelope>;
   mutable EnvelopeCache itsEnvelopeCache;
+
+  // Only unfinished loads live here. Completed shapes belong to itsCache.
+  mutable std::mutex itsShapeMutex;
+  mutable std::map<std::string, std::shared_future<OGRGeometryPtr>> itsShapeLoads;
+
+  template <typename Loader>
+  OGRGeometryPtr cachedShape(const std::string& key, Loader load) const;
 
 };  // class Engine
 

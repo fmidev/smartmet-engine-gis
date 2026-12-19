@@ -7,6 +7,7 @@
 #include <gis/OGR.h>
 #include <gis/SpatialReference.h>
 #include <gis/Types.h>
+#include <macgyver/Cancellation.h>
 #include <regression/tframe.h>
 #include <spine/Options.h>
 #include <spine/Reactor.h>
@@ -15,6 +16,7 @@
 #include <cstddef>
 #include <exception>
 #include <geos_c.h>
+#include <future>
 #include <iostream>
 #include <map>
 #include <memory>
@@ -170,6 +172,68 @@ int count_parts(const OGRGeometry& theGeom)
   return collection ? collection->getNumGeometries() : 1;
 }
 }  // namespace
+
+// Start a viewport on a cold key. Even and odd callers share the database
+// read, but the simplified geometry must have its own cache entry.
+void concurrentShapes()
+{
+  auto options = finland();
+  options.where = "iso_a2='SE'";
+  std::promise<void> start;
+  auto go = start.get_future().share();
+  std::vector<std::future<OGRGeometryPtr>> tasks;
+  for (int i = 0; i < 16; ++i)
+    tasks.push_back(std::async(std::launch::async,
+                               [go, options, i]() mutable
+                               {
+                                 if (i % 2)
+                                   options.minarea = 1000;
+                                 go.wait();
+                                 return gengine->getShape(nullptr, options);
+                               }));
+  start.set_value();
+  auto original = tasks[0].get();
+  auto simplified = tasks[1].get();
+  if (!original || !simplified || original == simplified || simplified->IsEmpty())
+    TEST_FAILED("The original and simplified shapes should be distinct");
+  for (std::size_t i = 2; i < tasks.size(); ++i)
+    if (tasks[i].get() != (i % 2 ? simplified : original))
+      TEST_FAILED("Concurrent callers did not share the same geometry");
+  if (gengine->getShape(nullptr, options) != original)
+    TEST_FAILED("A warm request should reuse the original geometry");
+  options.minarea = 1000;
+  if (gengine->getShape(nullptr, options) != simplified)
+    TEST_FAILED("A warm request should reuse the simplified geometry");
+  TEST_PASSED();
+}
+
+void shapeRetries()
+{
+  auto options = finland();
+  options.where = "iso_a2='XX'";
+  auto first = gengine->getShape(nullptr, options);
+  auto second = gengine->getShape(nullptr, options);
+  if (first && first == second)
+    TEST_FAILED("An empty shape was retained");
+
+  options.where = "iso_a2='NO'";
+  auto token = std::make_shared<Fmi::CancellationToken>();
+  token->cancel();
+  bool cancelled = false;
+  try
+  {
+    Fmi::CancellationScope scope(token);
+    gengine->getShape(nullptr, options);
+  }
+  catch (...)
+  {
+    cancelled = true;
+  }
+  auto retry = gengine->getShape(nullptr, options);
+  if (!cancelled || !retry || retry->IsEmpty())
+    TEST_FAILED("A cancelled request should not prevent a later load");
+  TEST_PASSED();
+}
 
 void getShape()
 {
@@ -629,6 +693,8 @@ class tests : public tframe::tests
     TEST(sqlInjectionRejected);
     TEST(getFeatures);
     TEST(getFeaturesWithoutGeometry);
+    TEST(concurrentShapes);
+    TEST(shapeRetries);
     TEST(getShape);
     TEST(getFeatureAttributes);
     TEST(minarea);

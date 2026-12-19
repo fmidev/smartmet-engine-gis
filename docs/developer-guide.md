@@ -58,12 +58,29 @@ keys.
 
 | Cache | Key | Content |
 |-------|-----|---------|
-| Geometry | connection, schema, table, where, CRS WKT, simplification | `getShape()` results |
-| Features | the same plus the field names | `getFeatures()` results |
+| Geometry | connection, schema, table, field names, where, CRS WKT, simplification | `getShape()` results |
+| Features | the same | `getFeatures()` results |
 | Envelope | hash of the table and options | Table extents for metadata |
 
 `cache.max_size` sizes them. The caches never expire by time: geometries changed in the
 database are seen only after the entries are evicted or the server restarts.
+
+### Concurrent map requests
+
+When several tiles request the same uncached shape, the first caller reads it
+from PostGIS. Other callers wait for that result. Different simplifications
+share the source geometry and each distinct simplification runs once. Unrelated
+keys can load in parallel. Cache hits bypass the pending requests entirely.
+
+The initiating thread runs the shared work synchronously. A client disconnect
+cannot cancel work needed by other requests. Waiting callers check their own
+cancellation at most 25 ms apart. The initiating caller checks again after it
+publishes the result. Database connection and statement timeouts still need
+to bound a stalled query. Empty results and failures are shared with current
+waiters only. A later request retries the load.
+
+Treat returned geometries as read-only. This coordination applies to
+`getShape()` only. It adds no worker threads or configuration options.
 
 ## 4. Configuration
 
