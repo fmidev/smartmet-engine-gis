@@ -91,14 +91,16 @@ populated from spatial databases. Plugins call into this engine via
 
 ## 7. Caching
 
-Three caches inside the engine (each `Fmi::Cache::Cache`, CLOCK eviction
+Four caches inside the engine (each `Fmi::Cache::Cache`, CLOCK eviction
 approximating LRU):
 
 - **Geometry cache** — single-shape results keyed by schema + table
   + field + WHERE + spatial reference WKT + simplification.
 - **Features cache** — feature-collection results keyed similarly.
 - **Envelope cache** — bounding-box results.
-- **`cache.max_size`** — per-cache entry limit set from the config.
+- **`cache.max_size`** limits each of the preceding three caches.
+- **Feature bounds** support `getShapeCandidates()` for tile selection.
+  The engine keeps up to 16 sets of 16,384 rectangles and tests overflow directly.
 - **Cache stats** — exposed through `Fmi::Cache::CacheStats`.
 
 ## 8. Configuration

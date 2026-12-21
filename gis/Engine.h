@@ -5,6 +5,7 @@
 #include "Config.h"
 #include "GeometryStorage.h"
 #include "MetaData.h"
+#include <gis/Box.h>
 #include <gis/SpatialReference.h>
 #include <gis/Types.h>
 #include <macgyver/Cache.h>
@@ -49,6 +50,11 @@ class Engine : public SmartMet::Spine::SmartMetEngine
   // fetch a shape
 
   OGRGeometryPtr getShape(const Fmi::SpatialReference* theSR, const MapOptions& theOptions) const;
+
+  // Copy candidate features in source order without clipping. Pass an
+  // immutable getShape result and a box in the same projected coordinates.
+  // Handle world wrapping before calling. The caller owns the mutable copy.
+  OGRGeometryPtr getShapeCandidates(const OGRGeometryPtr& shape, const Fmi::Box& clipBox) const;
 
   Fmi::Features getFeatures(const MapOptions& theOptions) const;
   Fmi::Features getFeatures(const Fmi::SpatialReference& theSR, const MapOptions& theOptions) const;
@@ -95,6 +101,9 @@ class Engine : public SmartMet::Spine::SmartMetEngine
   template <typename Loader>
   OGRGeometryPtr cachedShape(const std::string& key, Loader load) const;
 
+  struct MapBounds;
+  using Bounds = std::shared_ptr<const MapBounds>;
+  mutable Fmi::Cache::Cache<const OGRGeometry*, Bounds> itsMapBounds{16};
 };  // class Engine
 
 }  // namespace Gis

@@ -235,6 +235,60 @@ void shapeRetries()
   TEST_PASSED();
 }
 
+void featureBounds()
+{
+  // Exercise the same source from independent consumers and verify that
+  // editing a candidate collection cannot affect the shared geometry.
+  auto source = std::make_shared<OGRGeometryCollection>();
+  for (int x : {1, 21})
+  {
+    OGRLineString line;
+    line.addPoint(x, 1);
+    line.addPoint(x, 4);
+    source->addGeometry(&line);
+  }
+  const Fmi::Box west(0, 0, 10, 10);
+  const Fmi::Box east(20, 0, 30, 10);
+  auto first = gengine->getShapeCandidates(source, west);
+  first->empty();
+  const SmartMet::Spine::SmartMetEngine& engine = *gengine;
+  const auto before = engine.getCacheStats().at("Gis::feature_bounds");
+  std::vector<std::future<OGRGeometryPtr>> requests;
+  for (int i = 0; i < 16; ++i)
+    requests.push_back(std::async(std::launch::async, [&, i] {
+      return gengine->getShapeCandidates(source, i % 2 ? east : west);
+    }));
+  for (int i = 0; i < 16; ++i)
+  {
+    auto result = requests[i].get();
+    if (result->exportToWkt() !=
+        (i % 2 ? "GEOMETRYCOLLECTION (LINESTRING (21 1,21 4))"
+               : "GEOMETRYCOLLECTION (LINESTRING (1 1,1 4))"))
+      TEST_FAILED("Incorrect feature selection");
+  }
+  const auto after = engine.getCacheStats().at("Gis::feature_bounds");
+  if (after.hits != before.hits + 16 || source->getNumGeometries() != 2)
+    TEST_FAILED("Expected shared bounds and independent results");
+
+  // A replaced map may have the exact address of a previously cached map.
+  OGRGeometryCollection slot;
+  for (int x : {21, 1})
+  {
+    slot.empty();
+    OGRLineString line;
+    line.addPoint(x, 2);
+    line.addPoint(x, 3);
+    slot.addGeometry(&line);
+    OGRGeometryPtr owner(&slot, [](OGRGeometry*) {});
+    std::weak_ptr<OGRGeometry> weak = owner;
+    auto result = gengine->getShapeCandidates(owner, west);
+    owner.reset();
+    if (!weak.expired() || (!result->IsEmpty()) != (x == 1))
+      TEST_FAILED("Source retained or stale bounds reused");
+  }
+  TEST_PASSED();
+}
+
 void getShape()
 {
   // Without a spatial reference the shape is in the native WGS84 coordinates
@@ -696,6 +750,7 @@ class tests : public tframe::tests
     TEST(concurrentShapes);
     TEST(shapeRetries);
     TEST(getShape);
+    TEST(featureBounds);
     TEST(getFeatureAttributes);
     TEST(minarea);
     TEST(populateGeometryStorage);

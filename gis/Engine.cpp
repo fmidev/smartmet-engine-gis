@@ -954,6 +954,86 @@ OGRGeometryPtr Engine::getShape(const Fmi::SpatialReference* theSR,
   }
 }
 
+// The GIS cache publishes immutable projected maps. Store only envelopes,
+// in traversal order. A weak owner check prevents reuse after eviction even
+// if a replacement map is allocated at the same address.
+struct Engine::MapBounds
+{
+  std::weak_ptr<OGRGeometry> source;
+  std::vector<OGREnvelope> envelopes;
+  static void collect(const OGRGeometry& shape,
+                      const Fmi::Box& box,
+                      OGRGeometryCollection& out,
+                      const MapBounds* known,
+                      MapBounds& pending,
+                      std::size_t& index);
+};
+
+// The box clipper visits collection members in order and puts their results
+// into one builder. Keep that order, including holes with their owning polygon.
+void Engine::MapBounds::collect(const OGRGeometry& shape,
+                                const Fmi::Box& box,
+                                OGRGeometryCollection& out,
+                                const MapBounds* known,
+                                MapBounds& pending,
+                                std::size_t& index)
+{
+  const auto type = wkbFlatten(shape.getGeometryType());
+  if (type == wkbGeometryCollection || type == wkbMultiPolygon || type == wkbMultiLineString)
+  {
+    const auto& parts = dynamic_cast<const OGRGeometryCollection&>(shape);
+    for (int i = 0; i < parts.getNumGeometries(); ++i)
+      collect(*parts.getGeometryRef(i), box, out, known, pending, index);
+    return;
+  }
+
+  if (type == wkbPolygon || type == wkbLineString)
+  {
+    OGREnvelope bounds;
+    if (known && index < known->envelopes.size())
+      bounds = known->envelopes[index];
+    else
+    {
+      shape.getEnvelope(&bounds);
+      // Cap retained envelope payload at 512 KiB per map.
+      if (!known && index < 16384)
+        pending.envelopes.push_back(bounds);
+    }
+    ++index;
+    if (bounds.MaxX < box.xmin() || bounds.MinX > box.xmax() ||
+        bounds.MaxY < box.ymin() || bounds.MinY > box.ymax())
+      return;
+  }
+  if (out.addGeometry(&shape) != OGRERR_NONE)
+    throw Fmi::Exception(BCP, "Could not copy a map feature");
+}
+
+OGRGeometryPtr Engine::getShapeCandidates(const OGRGeometryPtr& shape, const Fmi::Box& clipBox) const
+{
+  if (!shape)
+    return {};
+  try
+  {
+    auto candidates = std::make_shared<OGRGeometryCollection>();
+    auto hit = itsMapBounds.find(shape.get());
+    const auto* known = hit && (*hit)->source.lock() == shape ? hit->get() : nullptr;
+    MapBounds pending;
+    std::size_t index = 0;
+    MapBounds::collect(*shape, clipBox, *candidates, known, pending, index);
+    if (!known && !pending.envelopes.empty())
+    {
+      pending.source = shape;
+      itsMapBounds.upsert(shape.get(), std::make_shared<const MapBounds>(std::move(pending)));
+    }
+    candidates->assignSpatialReference(shape->getSpatialReference());
+    return candidates;
+  }
+  catch (...)
+  {
+    throw Fmi::Exception::Trace(BCP, "Failed to select projected map features");
+  }
+}
+
 Fmi::Features Engine::getFeatures(const MapOptions& theOptions) const
 {
   return getFeatures(nullptr, theOptions);
@@ -1261,6 +1341,7 @@ Fmi::Cache::CacheStatistics Engine::getCacheStats() const
 {
   Fmi::Cache::CacheStatistics ret;
 
+  ret.emplace("Gis::feature_bounds", itsMapBounds.statistics());
   ret.insert(std::make_pair("Gis::geometry_cache", itsCache.statistics()));
   ret.insert(std::make_pair("Gis::features_cache", itsFeaturesCache.statistics()));
   ret.insert(std::make_pair("Gis::envelope_cache", itsEnvelopeCache.statistics()));

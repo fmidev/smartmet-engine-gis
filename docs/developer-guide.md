@@ -36,11 +36,12 @@ creates a local test database; locally the configuration points at `smartmet-tes
 | Call | Returns |
 |------|---------|
 | `getCRSRegistry()` | The shared `Spine::CRSRegistry` (CRS names and EPSG codes → spatial references and their attributes), loaded from `crsDefinitionDir`. Used by the OGC plugins. |
+| `getShapeCandidates(shape, box)` | A private collection of potential matches in source order. The caller performs exact clipping. |
 | `getShape(sr, options)` | One geometry: a geometry collection of the selected rows, transformed to `sr` (or left in the data's CRS with `nullptr`) and simplified as described below. |
 | `getFeatures([sr,] options)` | The selected rows as features, with the requested attribute fields. |
 | `getMetaData(options)` | Bounding box and time steps of a PostGIS table, with configured overrides (the WMS plugin's PostGIS layers use it for their capabilities). |
 | `populateGeometryStorage(identifiers, storage)` | Loads named geometries (points, lines, polygons) from several PostGIS sources into a `GeometryStorage`, with SVG and OGR forms. The timeseries, edr and textgen plugins use it for named areas and paths that are not geonames places. |
-| `getCacheStats()` | Statistics of the three caches. |
+| `getCacheStats()` | Statistics of engine and GIS library caches. |
 
 `MapOptions` selects the data: `pgname` (which configured connection), `schema`, `table`,
 `fieldnames`, an optional `where` clause, and the simplification settings. `getShape()`
@@ -61,9 +62,25 @@ keys.
 | Geometry | connection, schema, table, field names, where, CRS WKT, simplification | `getShape()` results |
 | Features | the same | `getFeatures()` results |
 | Envelope | hash of the table and options | Table extents for metadata |
+| Feature bounds | Identity of the projected, simplified shape | Envelopes of individual polygons and lines |
 
-`cache.max_size` sizes them. The caches never expire by time: geometries changed in the
+`cache.max_size` sizes the first three caches. The caches never expire by time: geometries changed in the
 database are seen only after the entries are evicted or the server restarts.
+
+### Tile selection
+
+Pass a shared, immutable `getShape()` result and a rectangle in its projected
+coordinates to `getShapeCandidates()`. The method copies possible matches,
+including members that touch a box edge. It preserves holes within their polygon.
+The caller can change the copied geometries. Handle world wrapping separately
+when a feature outside the box could reappear on the other side of the map.
+
+The engine reports `Gis::feature_bounds` in its cache statistics. This cache has
+16 slots and stores at most 16,384 envelopes per map. Further members are tested
+directly. The retained rectangle payload is at most 8 MiB with four doubles per
+rectangle. Weak references prevent cached envelopes from keeping maps alive.
+A replacement shape requires new bounds even if its address is reused. Concurrent
+first readers can compute the same bounds independently.
 
 ### Concurrent map requests
 
@@ -88,7 +105,7 @@ Treat returned geometries as read-only. This coordination applies to
 |-----|---------|
 | `postgis` | Default connection (`host`, `port`, `database`, `username`, `password`, `encoding`, all required), and optional named sub-groups for more databases, selected with `MapOptions::pgname`. |
 | `crsDefinitionDir` | Directory of CRS definition files (relative to the configuration file allowed). EPSG definitions themselves come from PROJ's `proj.db`. |
-| `cache.max_size` | Cache entries, required. Each of the three caches gets this size. |
+| `cache.max_size` | Cache entries, required. Applies to geometry, features and table envelopes. |
 | `gdal` | Key-value pairs passed to `CPLSetConfigOption`. |
 | `info` | Per schema/table overrides of `bbox` (W, E, S, N) and `timestep` (ISO duration) for `getMetaData()`. |
 | `default_epsg` | SRID for geometries that have none. |
