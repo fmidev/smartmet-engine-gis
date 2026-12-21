@@ -10,6 +10,7 @@
 #include <gis/CoordinateMatrixCache.h>
 #include <gis/CoordinateTransformation.h>
 #include <gis/EPSGInfo.h>
+#include <gis/GdalRegister.h>
 #include <gis/GeometryAmalgamator.h>
 #include <gis/GeometrySimplifier.h>
 #include <gis/Host.h>
@@ -794,11 +795,7 @@ void Engine::init()
 
     // Register all drivers just once
 
-#if GDAL_VERSION_MAJOR < 2
-    OGRRegisterAll();
-#else
-    GDALAllRegister();
-#endif
+    Fmi::gdalRegisterAll();
   }
   catch (...)
   {
