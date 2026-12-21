@@ -80,7 +80,11 @@ The engine reports `Gis::feature_bounds` in its cache statistics. This cache has
 directly. The retained rectangle payload is at most 8 MiB with four doubles per
 rectangle. Weak references prevent cached envelopes from keeping maps alive.
 A replacement shape requires new bounds even if its address is reused. Concurrent
-first readers can compute the same bounds independently.
+readers share one initialization per resident entry. The first caller builds
+the bounds while selecting its own features. Other callers use the completed
+bounds for their own boxes. A failed initialization can be retried. Cache
+statistics count lookups, including a recheck before publishing a cold entry.
+An entry hit can still wait for initialization.
 
 ### Concurrent map requests
 

@@ -102,7 +102,7 @@ class Engine : public SmartMet::Spine::SmartMetEngine
   OGRGeometryPtr cachedShape(const std::string& key, Loader load) const;
 
   struct MapBounds;
-  using Bounds = std::shared_ptr<const MapBounds>;
+  using Bounds = std::shared_ptr<MapBounds>;
   mutable Fmi::Cache::Cache<const OGRGeometry*, Bounds> itsMapBounds{16};
 };  // class Engine
 

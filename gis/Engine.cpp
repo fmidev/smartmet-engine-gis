@@ -960,12 +960,13 @@ OGRGeometryPtr Engine::getShape(const Fmi::SpatialReference* theSR,
 struct Engine::MapBounds
 {
   std::weak_ptr<OGRGeometry> source;
+  std::once_flag ready;
   std::vector<OGREnvelope> envelopes;
   static void collect(const OGRGeometry& shape,
                       const Fmi::Box& box,
                       OGRGeometryCollection& out,
-                      const MapBounds* known,
-                      MapBounds& pending,
+                      const std::vector<OGREnvelope>* known,
+                      std::vector<OGREnvelope>* pending,
                       std::size_t& index);
 };
 
@@ -974,8 +975,8 @@ struct Engine::MapBounds
 void Engine::MapBounds::collect(const OGRGeometry& shape,
                                 const Fmi::Box& box,
                                 OGRGeometryCollection& out,
-                                const MapBounds* known,
-                                MapBounds& pending,
+                                const std::vector<OGREnvelope>* known,
+                                std::vector<OGREnvelope>* pending,
                                 std::size_t& index)
 {
   const auto type = wkbFlatten(shape.getGeometryType());
@@ -990,14 +991,14 @@ void Engine::MapBounds::collect(const OGRGeometry& shape,
   if (type == wkbPolygon || type == wkbLineString)
   {
     OGREnvelope bounds;
-    if (known && index < known->envelopes.size())
-      bounds = known->envelopes[index];
+    if (known && index < known->size())
+      bounds = (*known)[index];
     else
     {
       shape.getEnvelope(&bounds);
       // Cap retained envelope payload at 512 KiB per map.
-      if (!known && index < 16384)
-        pending.envelopes.push_back(bounds);
+      if (pending && index < 16384)
+        pending->push_back(bounds);
     }
     ++index;
     if (bounds.MaxX < box.xmin() || bounds.MinX > box.xmax() ||
@@ -1015,16 +1016,38 @@ OGRGeometryPtr Engine::getShapeCandidates(const OGRGeometryPtr& shape, const Fmi
   try
   {
     auto candidates = std::make_shared<OGRGeometryCollection>();
-    auto hit = itsMapBounds.find(shape.get());
-    const auto* known = hit && (*hit)->source.lock() == shape ? hit->get() : nullptr;
-    MapBounds pending;
-    std::size_t index = 0;
-    MapBounds::collect(*shape, clipBox, *candidates, known, pending, index);
-    if (!known && !pending.envelopes.empty())
+    auto lookup = [&]() -> Bounds
     {
-      pending.source = shape;
-      itsMapBounds.upsert(shape.get(), std::make_shared<const MapBounds>(std::move(pending)));
+      auto hit = itsMapBounds.find(shape.get());
+      return hit && (*hit)->source.lock() == shape ? *hit : nullptr;
+    };
+    auto entry = lookup();
+    if (!entry)
+    {
+      // Only serialize publication. Each map initializes independently.
+      std::lock_guard lock(itsShapeMutex);
+      entry = lookup();
+      if (!entry)
+      {
+        entry = std::make_shared<MapBounds>();
+        entry->source = shape;
+        itsMapBounds.upsert(shape.get(), entry);
+      }
     }
+
+    // The first reader computes bounds while selecting its own candidates.
+    // Publish only a complete vector. If collection throws, call_once retries
+    // with an empty vector and the next caller's private collection.
+    bool built = false;
+    std::size_t index = 0;
+    std::call_once(entry->ready, [&] {
+      std::vector<OGREnvelope> pending;
+      MapBounds::collect(*shape, clipBox, *candidates, nullptr, &pending, index);
+      entry->envelopes = std::move(pending);
+      built = true;
+    });
+    if (!built)
+      MapBounds::collect(*shape, clipBox, *candidates, &entry->envelopes, nullptr, index);
     candidates->assignSpatialReference(shape->getSpatialReference());
     return candidates;
   }

@@ -16,7 +16,10 @@
 #include <cstddef>
 #include <exception>
 #include <geos_c.h>
+#include <atomic>
+#include <chrono>
 #include <future>
+#include <thread>
 #include <iostream>
 #include <map>
 #include <memory>
@@ -232,6 +235,65 @@ void shapeRetries()
   auto retry = gengine->getShape(nullptr, options);
   if (!cancelled || !retry || retry->IsEmpty())
     TEST_FAILED("A cancelled request should not prevent a later load");
+  TEST_PASSED();
+}
+
+void concurrentFeatureBounds()
+{
+  struct CountingLine : OGRLineString
+  {
+    using OGRLineString::getEnvelope;
+    mutable std::atomic<int> calls{0};
+    bool failFirst = false;
+    void getEnvelope(OGREnvelope* env) const override
+    {
+      if (++calls == 1 && failFirst)
+        throw std::runtime_error("Injected envelope failure");
+      std::this_thread::sleep_for(std::chrono::milliseconds(15));
+      OGRLineString::getEnvelope(env);
+    }
+  };
+  auto source = std::make_shared<OGRGeometryCollection>();
+  auto* line = new CountingLine;
+  line->addPoint(1, 1);
+  line->addPoint(1, 2);
+  source->addGeometryDirectly(line);
+  const Fmi::Box west(0, 0, 10, 10);
+  const Fmi::Box east(20, 0, 30, 10);
+  std::promise<void> start;
+  auto go = start.get_future().share();
+  std::vector<std::future<OGRGeometryPtr>> requests;
+  for (int i = 0; i < 16; ++i)
+    requests.push_back(std::async(std::launch::async, [&, i] {
+      go.wait();
+      return gengine->getShapeCandidates(source, i % 2 ? east : west);
+    }));
+  start.set_value();
+  for (int i = 0; i < 16; ++i)
+    if (requests[i].get()->IsEmpty() != (i % 2))
+      TEST_FAILED("Incorrect concurrent feature selection");
+  if (line->calls != 1)
+    TEST_FAILED("Envelope calculations: " + std::to_string(line->calls.load()));
+
+  auto retry = std::make_shared<OGRGeometryCollection>();
+  auto* failing = new CountingLine;
+  failing->failFirst = true;
+  failing->addPoint(21, 1);
+  failing->addPoint(21, 2);
+  retry->addGeometry(line);
+  retry->addGeometryDirectly(failing);
+  bool threw = false;
+  try
+  {
+    gengine->getShapeCandidates(retry, west);
+  }
+  catch (...)
+  {
+    threw = true;
+  }
+  if (!threw || gengine->getShapeCandidates(retry, east)->IsEmpty() ||
+      gengine->getShapeCandidates(retry, east)->IsEmpty() || failing->calls != 2)
+    TEST_FAILED("Failed initialization should retry and cache complete bounds");
   TEST_PASSED();
 }
 
@@ -750,6 +812,7 @@ class tests : public tframe::tests
     TEST(concurrentShapes);
     TEST(shapeRetries);
     TEST(getShape);
+    TEST(concurrentFeatureBounds);
     TEST(featureBounds);
     TEST(getFeatureAttributes);
     TEST(minarea);
