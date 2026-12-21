@@ -3,7 +3,7 @@
 %define SPECNAME smartmet-engine-%{DIRNAME}
 Summary: SmartMet GIS engine
 Name: %{SPECNAME}
-Version: 26.12.7
+Version: 26.12.21
 Release: 1%{?dist}.fmi
 License: MIT
 Group: SmartMet/Engines
@@ -36,7 +36,7 @@ Requires: libtiff
 
 BuildRequires: make
 BuildRequires: rpm-build
-BuildRequires: smartmet-library-gis-devel >= 26.12.3-2
+BuildRequires: smartmet-library-gis-devel >= 26.12.21-2
 BuildRequires: smartmet-library-newbase-devel >= 26.12.3
 BuildRequires: smartmet-library-spine-devel >= 26.12.3
 BuildRequires: smartmet-library-macgyver-devel >= 26.12.3
@@ -58,7 +58,7 @@ Obsoletes: smartmet-brainstorm-gis-debuginfo < 16.11.1
 #TestRequires: gdal312-devel
 #TestRequires: bzip2-devel
 #TestRequires: zlib-devel
-#TestRequires: smartmet-library-gis-devel >= 26.12.3-2
+#TestRequires: smartmet-library-gis-devel >= 26.12.21-2
 #TestRequires: smartmet-library-regression >= 26.10.17
 #TestRequires: smartmet-library-spine-devel >= 26.12.3
 #TestRequires: smartmet-library-macgyver-devel >= 26.12.3
@@ -74,7 +74,7 @@ Group: SmartMet/Development
 Provides: %{SPECNAME}-devel
 Requires: %{SPECNAME} = %{version}-%{release}
 Requires: smartmet-library-macgyver-devel
-Requires: smartmet-library-gis-devel >= 26.12.3-2
+Requires: smartmet-library-gis-devel >= 26.12.21-2
 Requires: smartmet-library-spine-devel >= 26.12.3
 Requires: libconfig17-devel
 Requires: %{smartmet_boost}-devel
@@ -109,6 +109,9 @@ rm -rf $RPM_BUILD_ROOT
 %{_includedir}/smartmet/engines/%{DIRNAME}/*.h
 
 %changelog
+* Mon Dec 21 2026 Mika Heiskanen <mika.heiskanen@fmi.fi> - 26.12.21-1.fmi
+- Register the GDAL drivers through Fmi::gdalRegisterAll(): concurrent GDALAllRegister() calls from parallel engine and plugin threads corrupted the heap
+
 * Mon Dec 07 2026 Mika Heiskanen <mika.heiskanen@fmi.fi> - 26.12.7-1.fmi
 - The geographic bounding box of a projected table reaches the pole and covers all longitudes when the pole is inside the table
 
@@ -190,14 +193,14 @@ rm -rf $RPM_BUILD_ROOT
 - Mass rebuild
 
 * Fri May  8 2026 Mika Heiskanen <mika.heiskanen@fmi.fi> - 26.5.8-4.fmi
-- getShape: pass minarea (when set) into the amalgamator's new minTotalArea(km^2) hint before calling apply(). Lets the amalgamator drop entire clusters whose total polygon area is below the downstream despeckle threshold without paying for their CDT and UnaryUnion. Output is unchanged (the same clusters would have been despeckled away post-amalgamation anyway). On dense archipelago datasets this speeds up the long tail of small disjoint clusters; the dominant cost remains the per-cluster UnaryUnion inside the one large mainland-plus-archipelago cluster. Requires smartmet-library-gis >= 26.5.8-4.
+- getShape: pass minarea (when set) into the amalgamator's new minTotalArea(km^2) hint before calling apply(). Lets the amalgamator drop entire clusters whose total polygon area is below the downstream despeckle threshold without paying for their CDT and UnaryUnion. Output is unchanged (the same clusters would have been despeckled away post-amalgamation anyway). On dense archipelago datasets this speeds up the long tail of small disjoint clusters; the dominant cost remains the per-cluster UnaryUnion inside the one large mainland-plus-archipelago cluster. Requires smartmet-library-gis >= 26.12.21-2
 
 * Fri May  8 2026 Mika Heiskanen <mika.heiskanen@fmi.fi> - 26.5.8-3.fmi
 - Map fetch pipeline simplifier: pass preserve_topology=false to the new GeometrySimplifier in both getShape and getFeatures. The cross-feature topology check in Fmi::GeometrySimplifier (originally designed for the contour engine, where adjacent isobands share vertex objects) treats every vertex of a polygon whose count is 1 as an anchor, which suppressed all simplification on natural_earth-style PostGIS data where each country/feature is stored as a separate polygon with its own copy of every vertex. Cross-feature topology preservation is now relied on only when an upstream step has produced shared vertices (e.g. after amalgamation).
 >>>>>>> security
 
 * Fri May  8 2026 Mika Heiskanen <mika.heiskanen@fmi.fi> - 26.5.8-2.fmi
-- Fixed simplify() in the map fetch pipeline: newfeature was a default-constructed (null) shared_ptr, so the minarea branch dereferenced a null pointer and the no-options path silently dropped every feature. Now passes through the original feature when no minarea/mindistance/simplifier work is requested, otherwise allocates a private Feature copy before mutating geom (requires smartmet-library-gis >= 26.5.8-2 for GeometrySimplifier::active()).
+- Fixed simplify() in the map fetch pipeline: newfeature was a default-constructed (null) shared_ptr, so the minarea branch dereferenced a null pointer and the no-options path silently dropped every feature. Now passes through the original feature when no minarea/mindistance/simplifier work is requested, otherwise allocates a private Feature copy before mutating geom (requires smartmet-library-gis >= 26.12.21-2 for GeometrySimplifier::active()).
 
 * Fri May  8 2026 Mika Heiskanen <mika.heiskanen@fmi.fi> - 26.5.8-1.fmi
 - Map fetch pipeline: support GeometryAmalgamator (merging nearby polygons via constrained Delaunay triangulation) and the new pixel-based GeometrySimplifier (Douglas-Peucker / Visvalingam-Whyatt with cross-feature topology preservation), applied in order amalgamator -> minarea -> mindistance -> simplifier so minarea and the new simplifier operate on the merged outline. Cache key incorporates the new options.
