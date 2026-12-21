@@ -156,6 +156,36 @@ void Config::read_cache_settings()
   }
 
   itsConfig.lookupValue("cache.max_size", itsMaxCacheSize);
+  if (!itsConfig.exists("cache.preload"))
+    return;
+
+  const auto& items = itsConfig.lookup("cache.preload");
+  if (!items.isList() || items.getLength() > itsMaxCacheSize)
+    throw Fmi::Exception(BCP, "cache.preload must be a list within cache.max_size");
+
+  for (int i = 0; i < items.getLength(); ++i)
+  {
+    const auto& item = items[i];
+    Preload entry;
+    auto& map = entry.map;
+    if (!item.isGroup() || !item.lookupValue("schema", map.schema) || map.schema.empty() ||
+        !item.lookupValue("table", map.table) || map.table.empty() ||
+        !item.lookupValue("crs", entry.crs) || entry.crs.empty())
+      throw Fmi::Exception(BCP, "cache.preload requires schema, table and crs strings");
+
+    for (int j = 0; j < item.getLength(); ++j)
+    {
+      const auto& value = item[j];
+      const std::string name = value.getName();
+      if (name == "where")
+        map.where = std::string(value.c_str());
+      else if (name == "pgname")
+        map.pgname = value.c_str();
+      else if (name != "schema" && name != "table" && name != "crs")
+        throw Fmi::Exception(BCP, "Unknown cache.preload setting: " + name);
+    }
+    itsPreloads.push_back(std::move(entry));
+  }
 }
 
 void Config::read_gdal_settings()

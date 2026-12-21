@@ -176,6 +176,27 @@ int count_parts(const OGRGeometry& theGeom)
 }
 }  // namespace
 
+void projectedPreload()
+{
+  const SmartMet::Spine::SmartMetEngine& engine = *gengine;
+  auto stats = [&] { return engine.getCacheStats().at("Gis::geometry_cache"); };
+  const auto before = stats();
+  const Fmi::SpatialReference web("EPSG:3857");
+  auto shape = gengine->getShape(&web, finland());
+  if (!shape || shape->IsEmpty() || stats().hits != before.hits + 1)
+    TEST_FAILED("First request should hit the configured projected map");
+
+  auto other = finland();
+  other.where = "iso_a2='SE'";
+  auto sweden = gengine->getShape(&web, other);
+  const Fmi::SpatialReference geographic("EPSG:4326");
+  auto unprojected = gengine->getShape(&geographic, finland());
+  if (!sweden || !unprojected || shape == sweden || shape == unprojected ||
+      stats().hits != before.hits + 1)
+    TEST_FAILED("Different filters and projections should miss the preloaded map");
+  TEST_PASSED();
+}
+
 // Start a viewport on a cold key. Even and odd callers share the database
 // read, but the simplified geometry must have its own cache entry.
 void concurrentShapes()
@@ -806,6 +827,7 @@ class tests : public tframe::tests
   // Main test suite
   void test()
   {
+    TEST(projectedPreload);
     TEST(sqlInjectionRejected);
     TEST(getFeatures);
     TEST(getFeaturesWithoutGeometry);

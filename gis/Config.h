@@ -2,7 +2,9 @@
 
 #pragma once
 
+#include "MapOptions.h"
 #include <gis/BBox.h>
+#include <vector>
 #include <macgyver/DateTime.h>
 #include <spine/CRSRegistry.h>
 #include <libconfig.h++>
@@ -44,6 +46,12 @@ class Config
 
   const postgis_connection_info& getPostGISConnectionInfo(const std::string& thePGName) const;
 
+  struct Preload
+  {
+    MapOptions map;
+    std::string crs;
+  };
+  const std::vector<Preload>& getPreloads() const { return itsPreloads; }
   int getMaxCacheSize() const { return itsMaxCacheSize; }
 
   std::optional<int> getDefaultEPSG() const;
@@ -73,6 +81,7 @@ class Config
   std::map<std::string, postgis_connection_info> itsConnectionInfo;
 
   // cache settings
+  std::vector<Preload> itsPreloads;
   int itsMaxCacheSize = 0;
 
   // Default EPSG for PostGIS geometries which have no SRID

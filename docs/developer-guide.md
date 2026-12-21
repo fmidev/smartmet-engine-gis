@@ -110,10 +110,43 @@ Treat returned geometries as read-only. This coordination applies to
 | `postgis` | Default connection (`host`, `port`, `database`, `username`, `password`, `encoding`, all required), and optional named sub-groups for more databases, selected with `MapOptions::pgname`. |
 | `crsDefinitionDir` | Directory of CRS definition files (relative to the configuration file allowed). EPSG definitions themselves come from PROJ's `proj.db`. |
 | `cache.max_size` | Cache entries, required. Applies to geometry, features and table envelopes. |
+| `cache.preload` | Optional list of projected maps to load during GIS initialization. |
 | `gdal` | Key-value pairs passed to `CPLSetConfigOption`. |
 | `info` | Per schema/table overrides of `bbox` (W, E, S, N) and `timestep` (ISO duration) for `getMetaData()`. |
 | `default_epsg` | SRID for geometries that have none. |
 | `quiet` | Suppress warnings (default true). |
+
+### Preloading projected maps
+
+Add only frequently requested maps to the existing cache group. Omitting
+`preload` or using an empty list leaves loading entirely on demand.
+
+```libconfig
+cache = {
+  max_size = 100;
+  preload = (
+    { schema = "natural_earth"; table = "admin_0_countries";
+      where = "1=1"; crs = "EPSG:3857"; }
+  );
+};
+```
+
+Each entry needs a schema, table and CRS. Repeat an entry with another CRS
+to prepare a second projection. Optional `pgname` selects a configured
+database. Optional `where` is trusted server-side SQL. Match the database,
+filter text and projected CRS of the actual request. Omitting the filter
+and specifying `1=1` produce different keys.
+
+The list length cannot exceed `cache.max_size`. Entries use the ordinary
+geometry cache and can be evicted. A duplicate reuses a successful load.
+Only the projected base shape is prepared. Simplifications, feature bounds
+and tile clipping remain on demand. No forecast data is loaded by this option.
+
+Each process loads entries sequentially before GIS is ready. Allow for
+database timeouts, concurrent replica starts and resident geometry memory.
+The cache limits entries, not bytes. Configuration structure errors prevent
+startup. An empty result or failed load logs a warning and leaves subsequent
+requests free to retry. Existing cache expiry rules apply to database changes.
 
 `GdalUtils.h` compiles different code for different GDAL versions (`GDAL_VERSION_ID`);
 keep it working for all GDAL versions the spec file allows.

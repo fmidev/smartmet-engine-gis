@@ -798,6 +798,26 @@ void Engine::init()
     // Register all drivers just once
 
     Fmi::gdalRegisterAll();
+
+    // Populate the ordinary projected shape cache before publishing readiness.
+    for (const auto& entry : itsConfig->getPreloads())
+    {
+      if (Spine::Reactor::isShuttingDown())
+        return;
+      try
+      {
+        const Fmi::SpatialReference crs(entry.crs);
+        auto shape = getShape(&crs, entry.map);
+        if (shape && !shape->IsEmpty())
+          continue;
+      }
+      catch (const std::exception&)
+      {
+        // A temporary database failure must leave lazy loading available.
+      }
+      std::cerr << "Warning: GIS preload failed for " << entry.map.schema << '.'
+                << entry.map.table << " (" << entry.crs << ")\n";
+    }
   }
   catch (...)
   {
