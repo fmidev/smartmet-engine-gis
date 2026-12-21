@@ -4,7 +4,7 @@
 Summary: SmartMet GIS engine
 Name: %{SPECNAME}
 Version: 26.12.21
-Release: 1%{?dist}.fmi
+Release: 2%{?dist}.fmi
 License: MIT
 Group: SmartMet/Engines
 URL: https://github.com/fmidev/smartmet-engine-gis
@@ -36,7 +36,7 @@ Requires: libtiff
 
 BuildRequires: make
 BuildRequires: rpm-build
-BuildRequires: smartmet-library-gis-devel >= 26.12.21-2
+BuildRequires: smartmet-library-gis-devel >= 26.12.21-3
 BuildRequires: smartmet-library-newbase-devel >= 26.12.3
 BuildRequires: smartmet-library-spine-devel >= 26.12.3
 BuildRequires: smartmet-library-macgyver-devel >= 26.12.3
@@ -58,7 +58,7 @@ Obsoletes: smartmet-brainstorm-gis-debuginfo < 16.11.1
 #TestRequires: gdal312-devel
 #TestRequires: bzip2-devel
 #TestRequires: zlib-devel
-#TestRequires: smartmet-library-gis-devel >= 26.12.21-2
+#TestRequires: smartmet-library-gis-devel >= 26.12.21-3
 #TestRequires: smartmet-library-regression >= 26.10.17
 #TestRequires: smartmet-library-spine-devel >= 26.12.3
 #TestRequires: smartmet-library-macgyver-devel >= 26.12.3
@@ -74,7 +74,7 @@ Group: SmartMet/Development
 Provides: %{SPECNAME}-devel
 Requires: %{SPECNAME} = %{version}-%{release}
 Requires: smartmet-library-macgyver-devel
-Requires: smartmet-library-gis-devel >= 26.12.21-2
+Requires: smartmet-library-gis-devel >= 26.12.21-3
 Requires: smartmet-library-spine-devel >= 26.12.3
 Requires: libconfig17-devel
 Requires: %{smartmet_boost}-devel
@@ -109,6 +109,8 @@ rm -rf $RPM_BUILD_ROOT
 %{_includedir}/smartmet/engines/%{DIRNAME}/*.h
 
 %changelog
+* Mon Dec 21 2026 Mika Heiskanen <mika.heiskanen@fmi.fi> - 26.12.21-2.fmi
+- Rebuilt for smartmet-library-gis 26.12.21-3: MapOptions holds a GeometryAmalgamator, whose layout changed (ABI change, smartmet-plugin-wms must be rebuilt)
 * Mon Dec 21 2026 Mika Heiskanen <mika.heiskanen@fmi.fi> - 26.12.21-1.fmi
 - Register the GDAL drivers through Fmi::gdalRegisterAll(): concurrent GDALAllRegister() calls from parallel engine and plugin threads corrupted the heap
 
