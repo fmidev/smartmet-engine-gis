@@ -3,8 +3,8 @@
 %define SPECNAME smartmet-engine-%{DIRNAME}
 Summary: SmartMet GIS engine
 Name: %{SPECNAME}
-Version: 26.12.21
-Release: 2%{?dist}.fmi
+Version: 26.12.26
+Release: 1%{?dist}.fmi
 License: MIT
 Group: SmartMet/Engines
 URL: https://github.com/fmidev/smartmet-engine-gis
@@ -109,6 +109,11 @@ rm -rf $RPM_BUILD_ROOT
 %{_includedir}/smartmet/engines/%{DIRNAME}/*.h
 
 %changelog
+* Sat Dec 26 2026 Mika Heiskanen <mika.heiskanen@fmi.fi> - 26.12.26-1.fmi
+- Added setting cache.preload for loading projected maps at startup
+- Simultaneous requests for the same map share one database read and one simplification
+- Added getShapeCandidates for selecting the features of a map which may touch a tile
+
 * Mon Dec 21 2026 Mika Heiskanen <mika.heiskanen@fmi.fi> - 26.12.21-2.fmi
 - Rebuilt for smartmet-library-gis 26.12.21-3: MapOptions holds a GeometryAmalgamator, whose layout changed (ABI change, smartmet-plugin-wms must be rebuilt)
 * Mon Dec 21 2026 Mika Heiskanen <mika.heiskanen@fmi.fi> - 26.12.21-1.fmi
