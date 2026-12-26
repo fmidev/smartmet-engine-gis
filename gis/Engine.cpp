@@ -1134,21 +1134,22 @@ Fmi::Features Engine::getFeatures(const Fmi::SpatialReference* theSR,
       std::string name = theOptions.schema + "." + theOptions.table;
       ret = Fmi::PostGIS::read(theSR, connection, name, theOptions.fieldnames, theOptions.where);
 
+      // Set axis mapping strategy so that user does not have to clone spatial references which was
+      // bugged in proj 9.0. This must be done before the features are shared through the cache,
+      // since modifying a spatial reference is not thread safe.
+      for (const auto& ptr : ret)
+      {
+        if (ptr && ptr->geom && ptr->geom->getSpatialReference() != nullptr)
+        {
+          const OGRSpatialReference* sr = ptr->geom->getSpatialReference();
+          // FIXME: real fix required instead of casting away const
+          const_cast<OGRSpatialReference*>(sr)->SetAxisMappingStrategy(OAMS_TRADITIONAL_GIS_ORDER);
+        }
+      }
+
       // Cache the result if it's not empty
       if (!ret.empty())
         itsFeaturesCache.insert(basic_key, ret);
-    }
-
-    // Set axis mapping strategy so that user does not have to clone spatial references which was
-    // bugged in proj 9.0
-    for (const auto& ptr : ret)
-    {
-      if (ptr && ptr->geom && ptr->geom->getSpatialReference() != nullptr)
-      {
-        const OGRSpatialReference* sr = ptr->geom->getSpatialReference();
-        // FIXME: real fix required instead of casting away const
-        const_cast<OGRSpatialReference*>(sr)->SetAxisMappingStrategy(OAMS_TRADITIONAL_GIS_ORDER);
-      }
     }
 
     // If no simplification was requested we're done. Note that the
